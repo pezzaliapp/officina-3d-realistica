@@ -28,10 +28,8 @@ const PANE = `
     <div><small>Carico</small><b data-id="m-kg">0 kg</b></div>
     <div><small>Velocità</small><b data-id="m-v">0 mm/s</b></div>
   </div>
-  <div class="riga">
-    <label class="campo">Auto <select data-id="auto"></select></label>
-    <label class="campo">Carico nel vano, kg <input data-id="carico" type="number" min="0" max="2000" step="50" value="0" /></label>
-  </div>
+  <label class="campo larga">Veicolo <select data-id="auto"></select></label>
+  <label class="campo larga">Carico nel vano, kg <input data-id="carico" type="number" min="0" max="2000" step="50" value="0" /></label>
   <label class="campo">Posizione dell'auto <output data-id="o-pos">consigliata</output>
     <input data-id="pos" type="range" min="-60" max="60" value="0" /></label>
   <div class="riga">

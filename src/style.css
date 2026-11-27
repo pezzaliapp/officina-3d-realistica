@@ -3,7 +3,7 @@
   --pan: rgba(20, 24, 30, 0.94);
   --linea: #2a313b;
   --testo: #e6eaef;
-  --tenue: #8b96a3;
+  --tenue: #aab4c0;
   --accento: #e2452f;
   --ok: #4ee38a;
   --a: #3fe0ff;
@@ -252,3 +252,31 @@ button.primario { background: var(--accento); border-color: var(--accento); colo
 @media (max-width: 520px) {
   .azioni-macchina { display: flex; margin: 4px 0 0; }
 }
+
+/* ---------- leggibilità: titolo e scelte sempre su fondo scuro ---------- */
+.marchio { background: var(--pan); border: 1px solid var(--linea); border-radius: 14px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
+.marchio strong { color: #fff; }
+.scegli { display: block; margin-top: 4px; }
+.scegli select {
+  color: var(--testo); font-size: 15px; font-weight: 600; background-color: #1d232b; border: 1px solid #47525f;
+  border-radius: 8px; padding: 6px 26px 6px 10px; min-height: 36px; max-width: min(72vw, 340px);
+  background-image: linear-gradient(45deg, transparent 50%, var(--testo) 50%), linear-gradient(135deg, var(--testo) 50%, transparent 50%);
+  background-position: right 13px top 55%, right 8px top 55%; background-size: 5px 5px;
+}
+.azioni-macchina { display: inline-block; margin-top: 6px; }
+.campo { font-size: 13px; color: var(--testo); }
+.campo.larga { margin-bottom: 10px; }
+.campo select, .campo input { font-size: 15px; color: var(--testo); border-color: #47525f; }
+.campo select { padding-right: 28px; text-overflow: ellipsis; }
+select option { background: #151a20; color: var(--testo); }
+select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+/* pulsanti non disponibili: spenti ma leggibili */
+.riga button:disabled, .passi button:disabled { opacity: 1; color: #8d97a3; background: #14181d; border-style: dashed; }
+button.primario:disabled { background: #5a2a23; border-color: #5a2a23; color: #d9b9b3; border-style: solid; }
+.legenda, .messaggio { color: #c3cbd5; }
+.legenda { font-size: 13px; }
+.spunta { color: var(--testo); }
+.schede button { color: #c3cbd5; }
+.hud { top: calc(env(safe-area-inset-top) + 140px); font-size: 13px; }
+.etichetta { top: calc(env(safe-area-inset-top) + 176px); font-size: 14px; }
+.mini { color: var(--testo); font-size: 13px; border-color: #47525f; }
