@@ -106,10 +106,15 @@ export interface Auto {
 const auto = (o: Omit<Auto, 'a'> & { quotaAnt: number }): Auto => ({ ...o, a: o.passo * (1 - o.quotaAnt) })
 
 export const AUTO: Auto[] = [
-  auto({ id: 'anteriore', label: 'Berlina, motore anteriore', massa: 1450, lunghezza: 4.5, larghezza: 1.8, altezza: 1.45, passo: 2.7, carreggiata: 1.55, ruotaR: 0.315, ruotaL: 0.205, sottoscocca: 0.15, quotaAnt: 0.6, xcg: 0.02, ycg: 0.55, sbalzo: 0.9, bagagliaioDavanti: false }),
-  auto({ id: 'posteriore', label: 'Coupé, motore posteriore', massa: 1400, lunghezza: 4.2, larghezza: 1.78, altezza: 1.35, passo: 2.45, carreggiata: 1.5, ruotaR: 0.32, ruotaL: 0.225, sottoscocca: 0.14, quotaAnt: 0.4, xcg: 0, ycg: 0.5, sbalzo: 0.85, bagagliaioDavanti: true }),
+  auto({ id: 'utilitaria', label: 'Utilitaria', massa: 1050, lunghezza: 3.7, larghezza: 1.65, altezza: 1.48, passo: 2.35, carreggiata: 1.39, ruotaR: 0.29, ruotaL: 0.165, sottoscocca: 0.15, quotaAnt: 0.62, xcg: 0.01, ycg: 0.55, sbalzo: 0.75, bagagliaioDavanti: false }),
+  auto({ id: 'anteriore', label: 'Berlina (motore anteriore)', massa: 1450, lunghezza: 4.5, larghezza: 1.8, altezza: 1.45, passo: 2.7, carreggiata: 1.55, ruotaR: 0.315, ruotaL: 0.205, sottoscocca: 0.15, quotaAnt: 0.6, xcg: 0.02, ycg: 0.55, sbalzo: 0.9, bagagliaioDavanti: false }),
+  auto({ id: 'posteriore', label: 'Coupé (motore posteriore)', massa: 1400, lunghezza: 4.2, larghezza: 1.78, altezza: 1.35, passo: 2.45, carreggiata: 1.5, ruotaR: 0.32, ruotaL: 0.225, sottoscocca: 0.14, quotaAnt: 0.4, xcg: 0, ycg: 0.5, sbalzo: 0.85, bagagliaioDavanti: true }),
   auto({ id: 'suv', label: 'SUV', massa: 2300, lunghezza: 4.7, larghezza: 1.9, altezza: 1.75, passo: 2.82, carreggiata: 1.62, ruotaR: 0.37, ruotaL: 0.235, sottoscocca: 0.21, quotaAnt: 0.53, xcg: -0.03, ycg: 0.72, sbalzo: 0.95, bagagliaioDavanti: false }),
+  auto({ id: 'furgone', label: 'Furgone', massa: 2050, lunghezza: 5.0, larghezza: 2.0, altezza: 1.98, passo: 3.3, carreggiata: 1.72, ruotaR: 0.345, ruotaL: 0.215, sottoscocca: 0.3, quotaAnt: 0.57, xcg: 0, ycg: 0.8, sbalzo: 0.95, bagagliaioDavanti: false }),
 ]
+
+/** Prolunghe dei tamponi, m: si infilano nella tazza del braccio per i veicoli alti da terra. */
+export const PROLUNGHE = [0, 0.1, 0.2]
 
 /** Punti di sollevamento dell'auto nel suo sistema: dietro le ruote anteriori e davanti alle posteriori, sotto i longheroni. */
 export function puntiAuto(c: Auto) {

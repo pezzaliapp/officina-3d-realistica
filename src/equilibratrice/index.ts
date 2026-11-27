@@ -103,8 +103,9 @@ export function createBalancer(section: Section): Balancer {
     workTab: 'Misura',
     model,
     parts: PARTS,
-    order: ['pneumatico', 'cerchio', 'pesi', 'ghiera', 'cono', 'flangia', 'albero', 'cannotto', 'struttura', 'sensori', 'encoder', 'freno', 'cinghia', 'motore', 'scheda', 'elettrico', 'calibro', 'carter', 'console', 'vaschetta', 'telaio', 'mobile', 'pedale'],
-    view: { target: [-0.08, 0.6, 0], halfWidth: 0.85 },
+    order: ['pneumatico', 'cerchio', 'pesi', 'ghiera', 'cono', 'accessori', 'flangia', 'albero', 'cannotto', 'struttura', 'sensori', 'encoder', 'freno', 'cinghia', 'motore', 'scheda', 'elettrico', 'calibro', 'carter', 'console', 'vaschetta', 'telaio', 'mobile', 'pedale'],
+    view: { target: [-0.12, 0.8, 0.1], halfWidth: 1.15 },
+    operatore: { x: -0.5, z: 0.66, ry: -0.2, dx: [0.75, 0.7], sx: [0.45, 1.0], busto: 0.1 },
     physicsText: TEXT,
     get busy() { return ctrl.busy },
 

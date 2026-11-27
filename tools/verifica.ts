@@ -364,7 +364,7 @@ for (const a of AUTO) {
     if (m.test.fase === 'pronto') sommaOk &&= Math.abs(m.test.bracciN.reduce((x, y) => x + y, 0) - a.massa * G) < 1
   }
   const line = `${a.label}: ciclo in ${t.toFixed(0)} s, corsa ${(hMax * 1000).toFixed(0)} mm (${top}), dislivello massimo ${(m.test.dislivelloMax * 1000).toFixed(1)} mm · ${(ms / frames).toFixed(2)} ms/frame`
-  const fineOk = a.id === 'suv' ? /Barra di sicurezza/.test(top) && hMax < SPEC.corsa : /Fine corsa superiore/.test(top) && hMax >= SPEC.corsa - 1e-6
+  const fineOk = a.altezza + SPEC.corsa > 3.47 ? /Barra di sicurezza/.test(top) && hMax < SPEC.corsa : /Fine corsa superiore/.test(top) && hMax >= SPEC.corsa - 1e-6
   if (m.test.fase !== 'vuoto' || !fineOk || m.test.dislivelloMax > SPEC.dislivelloMax + 0.001) fail(line + ` · fase finale ${m.test.fase}`)
   else console.log('  ✓ ' + line)
   if (!sommaOk) fail(`${a.label}: la somma dei carichi sui bracci non è il peso dell'auto`)

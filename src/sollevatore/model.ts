@@ -53,7 +53,8 @@ export const pivotOf = (i: number) => ({ x: ARMS[i].s * PIV_X, z: ARMS[i].kind =
 /** Angolo del braccio a riposo: i bracci anteriori puntano verso −z, i posteriori verso +z. */
 export const parkedPsi = (i: number) => (ARMS[i].kind === 'ant' ? Math.PI / 2 : -Math.PI / 2)
 
-export interface ArmPose { psi: number; ext: number; e: number }
+/** e = alzata totale del tampone (vite più prolunga); p = altezza della prolunga montata. */
+export interface ArmPose { psi: number; ext: number; e: number; p?: number }
 export interface Pose {
   /** Corsa dei due carrelli (sinistra, destra) e calo dopo la rottura della madrevite portante, m. */
   h: [number, number]
@@ -80,7 +81,7 @@ export class LiftModel extends MachineModel {
   private readonly pinions: THREE.Group[] = []
   private readonly motorPulleys: THREE.Group[] = []
   /** Bracci: perno (rotazione), tubo interno (sfilo), tampone (regolazione). */
-  private readonly arms: { pivot: THREE.Group; slide: THREE.Group; pad: THREE.Group; pawl: THREE.Group }[] = []
+  private readonly arms: { pivot: THREE.Group; slide: THREE.Group; pad: THREE.Group; pawl: THREE.Group; pro: THREE.Mesh }[] = []
   private readonly buttons: Record<'su' | 'giu' | 'stop', THREE.Group> = {} as never
   private barG!: THREE.Group
   private cablesG!: THREE.Group
@@ -353,7 +354,11 @@ export class LiftModel extends MachineModel {
     const pg = this.piece('tampone', [0.4, 0.3, 0], pad)
     this.mesh(pg, new THREE.CylinderGeometry(0.026, 0.026, 0.1, 20).translate(base, PAD0 - 0.07, 0), LOOK.steel)
     this.mesh(pg, new THREE.CylinderGeometry(0.06, 0.062, 0.02, 32).translate(base, PAD0 - 0.01, 0), LOOK.rubber)
-    this.arms.push({ pivot, slide, pad, pawl })
+    // prolunga del tampone: un tubo che si infila nella tazza, visibile solo quando serve
+    const pro = this.mesh(this.piece('tampone', [0.4, 0.25, 0], slide), new THREE.CylinderGeometry(0.04, 0.04, 1, 24).translate(0, 0.5, 0), LOOK.steel)
+    pro.position.set(base, ARM_Y1 + 0.03, 0)
+    pro.visible = false
+    this.arms.push({ pivot, slide, pad, pawl, pro })
   }
 
   // ---------- auto ----------
@@ -378,7 +383,8 @@ export class LiftModel extends MachineModel {
       this.part('auto').mats.push(m)
       return m
     }
-    const paint = own({ c: c.id === 'suv' ? 0x3c5a4a : c.id === 'posteriore' ? 0xd9682b : 0x9aa3ad, m: 0.55, r: 0.35, h: 0 })
+    const tinta: Record<string, number> = { suv: 0x3c5a4a, posteriore: 0xd9682b, utilitaria: 0xb9272b, furgone: 0xe4e4df }
+    const paint = own({ c: tinta[c.id] ?? 0x9aa3ad, m: c.id === 'furgone' ? 0.1 : 0.55, r: 0.35, h: 0 })
     const glass = own({ c: 0x18222c, m: 0.3, r: 0.12, h: 0 })
     const tyre = own(LOOK.rubber), rim = own(LOOK.alu)
     const P = profilo(c)
@@ -395,7 +401,13 @@ export class LiftModel extends MachineModel {
     // carrozzeria fino alla linea di cintura, con i passaruota; sopra, la cabina vetrata e il tetto
     // le tre fasce non si toccano sulle stesse quote: niente facce sovrapposte che sfarfallano
     ext(passaruota(clip(P, yb, false), c), W, paint)
-    ext(clip(clip(P, yb + 0.003, true), c.altezza - 0.053, false), W - 0.1, glass)
+    const fascia = clip(clip(P, yb + 0.003, true), c.altezza - 0.053, false)
+    if (c.id === 'furgone') {
+      // furgone: vetri solo in cabina, dietro la fiancata è lamiera
+      const zc = -c.a - c.sbalzo + 1.6
+      ext(clip(fascia, zc, false, 0), W - 0.1, glass)
+      ext(clip(fascia, zc + 0.003, true, 0), W, paint)
+    } else ext(fascia, W - 0.1, glass)
     ext(clip(P, c.altezza - 0.05, true), W - 0.08, paint)
     // ruote
     for (const sx of [-1, 1]) for (const za of [-c.a, c.passo - c.a]) {
@@ -442,6 +454,8 @@ export class LiftModel extends MachineModel {
       arm.pivot.rotation.y = a.psi
       arm.slide.position.x = a.ext
       arm.pad.position.y = a.e
+      arm.pro.visible = (a.p ?? 0) > 0 && a.e > 0.005
+      arm.pro.scale.y = Math.max(Math.min(a.p ?? 0, a.e), 0.001)
       arm.pawl.position.set(0, 0, 0)
       arm.pawl.children[0].position.x = p.locked ? 0 : -ARMS[i].s * 0.03
     })
@@ -589,7 +603,16 @@ const cintura = (c: Auto) => c.sottoscocca + 0.62 * (c.altezza - c.sottoscocca)
 function profilo(c: Auto): [number, number][] {
   const zF = -c.a - c.sbalzo, zR = zF + c.lunghezza, y0 = c.sottoscocca, H = c.altezza, L = c.lunghezza
   const yb = cintura(c)
-  const suv = c.id === 'suv'
+  if (c.id === 'furgone') {
+    const cof = y0 + 0.5 * (H - y0)
+    return [
+      [zF + 0.12, y0], [zR - 0.1, y0], [zR - 0.02, y0 + 0.1], [zR, y0 + 0.3], [zR, H - 0.12], [zR - 0.06, H - 0.02],
+      [zR - 0.3, H], [zF + 0.98, H], [zF + 0.82, H - 0.04], [zF + 0.42, yb + 0.02],
+      [zF + 0.1, cof], [zF + 0.02, cof - 0.1], [zF, y0 + 0.3], [zF + 0.03, y0 + 0.12],
+    ]
+  }
+  // utilitaria: due volumi con portellone, come il SUV ma più bassa
+  const suv = c.id === 'suv' || c.id === 'utilitaria'
   const cofano = y0 + (suv ? 0.6 : 0.52) * (H - y0)
   const zW0 = zF + (suv ? 0.27 : 0.3) * L, zW1 = zW0 + (suv ? 0.5 : 0.62)
   const zT1 = zR - (suv ? 0.2 : c.id === 'posteriore' ? 0.95 : 0.85)
@@ -602,16 +625,16 @@ function profilo(c: Auto): [number, number][] {
   ]
 }
 
-/** Parte del poligono sopra (above) o sotto la quota y (Sutherland–Hodgman). */
-function clip(P: [number, number][], y: number, above: boolean): [number, number][] {
-  const inside = (p: [number, number]) => (above ? p[1] >= y : p[1] <= y)
+/** Parte del poligono sopra (above) o sotto la quota y; con k = 0 il taglio è lungo z (Sutherland–Hodgman). */
+function clip(P: [number, number][], y: number, above: boolean, k: 0 | 1 = 1): [number, number][] {
+  const inside = (p: [number, number]) => (above ? p[k] >= y : p[k] <= y)
   const out: [number, number][] = []
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length]
     if (inside(a)) out.push(a)
     if (inside(a) !== inside(b)) {
-      const t = (y - a[1]) / (b[1] - a[1])
-      out.push([a[0] + (b[0] - a[0]) * t, y])
+      const t = (y - a[k]) / (b[k] - a[k])
+      out.push(k ? [a[0] + (b[0] - a[0]) * t, y] : [y, a[1] + (b[1] - a[1]) * t])
     }
   }
   return out

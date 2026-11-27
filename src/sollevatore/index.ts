@@ -4,7 +4,7 @@ import { InterferenceCheck, Hit } from '../core/interference'
 import { num, setText } from '../ui'
 import { PARTS, ORDER } from './parts'
 import { LiftModel, ARMS, REACH, PAD0, PAD_MAX, ROOF_BAR, pivotOf, parkedPsi, ArmPose } from './model'
-import { SPEC, G, AUTO, Auto, vite, coppiaVite, motore, velocita, puntiAuto, baricentro, carichi } from './physics'
+import { SPEC, G, AUTO, PROLUNGHE, Auto, vite, coppiaVite, motore, velocita, puntiAuto, baricentro, carichi } from './physics'
 
 /** Tolleranza del controllo di compenetrazione, m; i tamponi toccano l'auto per mestiere. */
 const CLASH_TOL = 0.002
@@ -38,12 +38,13 @@ const PANE = `
     <button data-id="entra">Entra l'auto</button>
     <button data-id="bracci">Posiziona i bracci</button>
   </div>
-  <p class="legenda">Quadro comandi: SALITA e DISCESA si tengono premuti</p>
+  <p class="legenda">Quadro comandi a uomo presente: <b>tieni premuto</b> SALITA o DISCESA, il ponte si muove solo finché premi</p>
   <div class="riga pulsantiera">
     <button data-id="su" class="uomo-presente">▲ SALITA</button>
     <button data-id="giu" class="uomo-presente">▼ DISCESA</button>
     <button data-id="stop" class="emergenza">STOP</button>
   </div>
+  <label class="spunta"><input data-id="mantieni" type="checkbox" /> Comando mantenuto: un tocco avvia, un altro ferma (solo nella simulazione)</label>
   <div class="riga">
     <button data-id="ciclo" class="primario">▶ Ciclo completo</button>
     <button data-id="rompi">Rompi la madrevite portante</button>
@@ -99,7 +100,7 @@ export interface Lift extends Machine {
 
 export function createLift(section: Section): Lift {
   const model = new LiftModel(section)
-  let auto: Auto = AUTO[0]
+  let auto: Auto = AUTO.find((a) => a.id === 'anteriore')!
   let carico = 0
   let offset = 0
   let fase: Fase = 'vuoto'
@@ -143,9 +144,12 @@ export function createLift(section: Section): Lift {
       const L = Math.hypot(dx, dz)
       const [lo, hi] = REACH[a.kind]
       if (L < lo - 1e-6 || L > hi + 1e-6) ok = false
+      // il tampone sale con la sua vite; se non basta si aggiunge una prolunga
       const e = auto.sottoscocca - PAD0
-      if (e < 0 || e > PAD_MAX) ok = false
-      return { psi: Math.atan2(-dz, dx), ext: Math.min(Math.max(L - lo, 0), hi - lo), e: Math.min(Math.max(e, 0), PAD_MAX) }
+      const pp = PROLUNGHE.find((x) => e - x <= PAD_MAX + 1e-9)
+      if (e < 0 || pp === undefined) ok = false
+      const pr = pp ?? PROLUNGHE[PROLUNGHE.length - 1]
+      return { psi: Math.atan2(-dz, dx), ext: Math.min(Math.max(L - lo, 0), hi - lo), e: Math.min(Math.max(e, 0), PAD_MAX + pr), p: pr }
     })
     return { pose, ok }
   }
@@ -329,8 +333,9 @@ export function createLift(section: Section): Lift {
         if (out) {
           if (!turnDone) a.psi = approach(a.psi, t.psi, PSI_V * dt)
           else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
-          else a.e = approach(a.e, t.e, PAD_V * dt)
+          else { a.p = t.p ?? 0; a.e = approach(a.e, t.e, PAD_V * dt) }
         } else {
+          if (a.e < 1e-6) a.p = 0
           if (Math.abs(a.e - t.e) > 1e-6) a.e = approach(a.e, t.e, PAD_V * dt)
           else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
           else a.psi = approach(a.psi, t.psi, PSI_V * dt)
@@ -434,8 +439,20 @@ export function createLift(section: Section): Lift {
 
   const nomeBraccio = (i: number) => ['sinistro anteriore', 'sinistro posteriore', 'destro anteriore', 'destro posteriore'][i]
   const holdButton = (b: HTMLElement, k: 'su' | 'giu') => {
-    const off = () => press(k, false)
-    b.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; b.setPointerCapture?.(e.pointerId); press(k, true) })
+    const latch = () => !!(el.mantieni as HTMLInputElement | undefined)?.checked
+    let t0 = 0, h0 = 0
+    const off = () => {
+      if (latch()) return
+      // un tocco breve non basta: lo si dice, invece di sembrare un comando guasto
+      if (hold[k] && performance.now() - t0 < 400 && Math.abs(Math.max(h[0], h[1]) - h0) < 0.02 && (fase === 'vuoto' || fase === 'auto' || fase === 'pronto'))
+        { messaggio = `Tieni premuto ${k === 'su' ? 'SALITA' : 'DISCESA'}: comando a uomo presente`; changed = true }
+      press(k, false)
+    }
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return
+      if (latch()) { const on = moto !== (k === 'su' ? 'salita' : 'discesa'); press(k === 'su' ? 'giu' : 'su', false); press(k, on); return }
+      b.setPointerCapture?.(e.pointerId); t0 = performance.now(); h0 = Math.max(h[0], h[1]); press(k, true)
+    })
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) b.addEventListener(ev, off)
     b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(k, true) } })
     b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') off() })
@@ -452,6 +469,7 @@ export function createLift(section: Section): Lift {
     parts: PARTS,
     order: ORDER,
     view: { target: [0, 1.75, 0], halfWidth: 3.2, dir: [-1, 0.5, 0.7] },
+    operatore: { x: -1.66, z: 0.8, ry: -0.4, dx: [1.3, 0.25], sx: [0.1, 0.15] },
     stage: { maxDistance: 16, fog: [10, 22] },
     physicsText: TEXT,
     partView: (id) => model.viewOf(id),

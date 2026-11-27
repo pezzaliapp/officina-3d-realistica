@@ -10,6 +10,7 @@ import { createSmontMatch } from './smontmatch'
 import { createLift } from './sollevatore'
 import { ui, setupTabs, esc, setText } from './ui'
 import { nav } from './core/nav'
+import { Operatore } from './core/operatore'
 import { leggiMacchina, ErroreFormato } from './privata/format'
 import { createPrivateMachine } from './privata'
 import * as archivio from './privata/store'
@@ -20,6 +21,14 @@ const host = document.getElementById('scena')!
 const stage = createStage(host)
 const { renderer, scene, camera, controls } = stage
 const section = new Section()
+const operatore = new Operatore()
+scene.add(operatore.root)
+/** L'operatore si toglie quando la macchina è smontata o sezionata: lì si guarda dentro. */
+function showOperator() {
+  operatore.root.visible = ui.operatore.checked && !!m?.operatore && explode < 0.02 && section.amount < 0.02
+  if (m?.operatore) operatore.set(m.operatore)
+  dirty = true
+}
 
 /** Etichette tavola·posizione delle macchine caricate da file: pulsanti sopra la scena. */
 const etichette = new Etichette(
@@ -155,6 +164,7 @@ function open(id: string) {
   back = null
   cycleView = false
   homeView(camera, controls, m.view)
+  showOperator()
   dirty = true
 }
 
@@ -234,9 +244,11 @@ ui.btnInfo.addEventListener('click', () => ui.info.showModal())
 ui.vista.addEventListener('click', () => { fly = null; back = null; homeView(camera, controls, m.view); dirty = true })
 ui.flussi.addEventListener('change', () => { flows = ui.flussi.checked; dirty = true })
 ui.giro.addEventListener('change', () => { controls.autoRotate = ui.giro.checked })
+ui.operatore.addEventListener('change', showOperator)
 ui.sez.addEventListener('input', () => {
   section.set(+ui.sez.value / 100)
   ui.oSez.textContent = ui.sez.value + '%'
+  showOperator()
   dirty = true
 })
 ui.esp.addEventListener('input', () => {
@@ -246,6 +258,7 @@ ui.esp.addEventListener('input', () => {
   m.model.explode(explode)
   section.setExplode(explode)
   ui.oEsp.textContent = ui.esp.value + '%'
+  showOperator()
   dirty = true
 })
 

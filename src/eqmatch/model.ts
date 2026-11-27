@@ -93,11 +93,20 @@ export class BalancerModel extends MachineModel {
     this.mesh(base, box(px - 0.03 + 0.608, zh, 0.012, (px - 0.03 - 0.608) / 2, zy, 0.294), LOOK.paint)
     this.mesh(base, box(-0.012 - (px + 0.03), zh, 0.012, (px + 0.03 - 0.012) / 2, zy, 0.294), LOOK.paint)
     this.mesh(base, box(0.06, 0.02, 0.012, px, 0.1, 0.294), LOOK.paint)
-    // perni portaconi sul fianco sinistro
-    for (const z of [-0.12, 0.12]) {
-      this.mesh(base, cylX(0.012, -0.72, -0.62).translate(0, 0.62, z), LOOK.steel)
-      this.mesh(base, revolveX([[0.012, -0.71], [0.022, -0.71], [0.042, -0.665], [0.013, -0.665]]).translate(0, 0.62, z), LOOK.dark)
+    // Portaconi sul fianco sinistro: tre coni di serie (il quarto, 50–78, è montato sull'albero)
+    // e il corredo per furgoni, distanziale e cono grande.
+    const acc = this.piece('accessori', [-0.5, 0, 0])
+    const cone = (d0: number, d1: number, y: number, z: number, x = -0.655) => {
+      const r0 = d0 / 2000, r1 = d1 / 2000, len = 0.03 + (r1 - r0) * 1.3
+      this.mesh(acc, cylX(0.012, -0.76, -0.62, 20).translate(0, y, z), LOOK.steel)
+      this.mesh(acc, revolveX([[0.0203, x - len], [r0, x - len], [r1, x - 0.012], [r1, x], [0.0203, x]], 48).translate(0, y - 0.008, z), LOOK.dark)
     }
+    cone(42, 65, 0.76, -0.17)
+    cone(70, 108, 0.76, 0.14)
+    cone(85, 140, 0.53, -0.14)
+    // furgoni: cono 190–223 mm e distanziale a tazza che allontana la ruota dalla flangia
+    cone(190, 223, 0.3, 0.06, -0.69)
+    this.mesh(acc, revolveX([[0.0203, -0.66], [0.125, -0.66], [0.125, -0.625], [0.11, -0.625], [0.11, -0.648], [0.0203, -0.648]], 64).translate(0, 0.292, 0.06), LOOK.alu)
 
     const left = this.piece('mobile', [-0.45, 0, 0])
     this.mesh(left, box(t, H, 0.6, -0.62 + t / 2, yc, 0), LOOK.paint)

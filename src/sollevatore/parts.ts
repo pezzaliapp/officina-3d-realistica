@@ -8,7 +8,7 @@ const deg = (r: number) => ((r * 180) / Math.PI).toLocaleString('it-IT', { maxim
 export const PARTS: Record<string, PartInfo> = {
   auto: {
     name: 'Auto',
-    text: 'Un\'auto generica: si sceglie se è una berlina a motore anteriore, una coupé a motore posteriore o un SUV. Cambiano massa, passo, altezza da terra e soprattutto la posizione del baricentro, che decide come si ripartisce il peso sui quattro bracci.',
+    text: 'Un veicolo generico, senza marca: utilitaria, berlina a motore anteriore, coupé a motore posteriore, SUV o furgone. Cambiano massa, passo, altezza da terra e soprattutto la posizione del baricentro, che decide come si ripartisce il peso sui quattro bracci.',
   },
   colonna: {
     name: 'Colonne',
@@ -49,8 +49,8 @@ export const PARTS: Record<string, PartInfo> = {
   },
   tampone: {
     name: 'Tamponi regolabili',
-    text: 'Dischi di gomma su una vite: si alzano o si abbassano finché toccano il sottoscocca nei punti di sollevamento indicati dal costruttore dell\'auto, così i quattro appoggi sono alla stessa quota e l\'auto sale in piano.',
-    data: [{ k: 'Regolazione', v: '0 – 120 mm', indicativo: true }],
+    text: 'Dischi di gomma su una vite: si alzano o si abbassano finché toccano il sottoscocca nei punti di sollevamento indicati dal costruttore dell\'auto, così i quattro appoggi sono alla stessa quota e l\'auto sale in piano. Per i veicoli alti da terra, come i furgoni, nella tazza del braccio si infila una prolunga e il tampone va sopra.',
+    data: [{ k: 'Regolazione della vite', v: '0 – 120 mm', indicativo: true }, { k: 'Prolunghe', v: '100 e 200 mm', indicativo: true }],
   },
   blocco: {
     name: 'Blocchi anti-rotazione',

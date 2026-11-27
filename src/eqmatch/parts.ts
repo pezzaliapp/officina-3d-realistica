@@ -42,6 +42,15 @@ export const PARTS: Record<string, PartInfo> = {
     name: 'Cono di centraggio',
     text: 'Entra nel foro centrale del cerchio e lo centra sull\'albero. Un centraggio sbagliato di pochi decimi produce uno squilibrio falso: è l\'errore più frequente in officina.',
   },
+  accessori: {
+    name: 'Coni e corredo per furgoni',
+    text: 'I quattro coni di serie coprono i fori centrali da 42 a 140 mm: 42–65, 50–78 (quello montato sull\'albero), 70–108 e 85–140 mm, tutti per albero da 40 mm. Per le ruote dei furgoni, che hanno il foro molto più grande, si usano il cono da 190–223 mm e il distanziale a tazza, che tiene la ruota lontana dalla flangia. Stanno appesi ai portaconi sul fianco della macchina.',
+    data: [
+      { k: 'Coni di serie', v: '42–65, 50–78, 70–108, 85–140 mm' },
+      { k: 'Cono per furgoni', v: '190–223 mm, con distanziale' },
+      { k: 'Foro dei coni', v: 'Ø 40 mm' },
+    ],
+  },
   flangia: {
     name: 'Flangia',
     text: 'Superficie di appoggio della faccia del cerchio. È rettificata e perpendicolare all\'albero, così la ruota gira senza sbandamento.',

@@ -10,6 +10,7 @@ export const ui = {
   vista: $<HTMLButtonElement>('btn-vista'),
   flussi: $<HTMLInputElement>('in-flussi'),
   giro: $<HTMLInputElement>('in-giro'),
+  operatore: $<HTMLInputElement>('in-operatore'),
   scheda: $('scheda-parte'),
   elenco: $('elenco-parti'),
   fisica: $('fisica-live'),

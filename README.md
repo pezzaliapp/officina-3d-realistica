@@ -3,6 +3,8 @@
 > Copia separata di [officina-3d](https://github.com/pezzaliapp/officina-3d) per provare una resa più realistica. L'originale non è stato toccato.
 >
 > **Cosa cambia:** officina con pavimento in calcestruzzo, pareti, plafoniere e ombre vere; luce e riflessi da una fotografia a 360° di un'officina (CC0); interno dell'equilibratrice rifatto su documenti pubblici (struttura flessibile a U, pila dei sensori piezoelettrici con sfera e vite di precarico, cuscinetti, encoder con zero, cinghia poly-V, motore monofase con condensatore, freno a pedale, parte di potenza, potenziometri del calibro, telaio tubolare del carter con microinterruttore). Fonti e licenze: [docs/fonti.md](docs/fonti.md). EqMatch e la macchina di prova da file hanno ancora l'interno di prima.
+>
+> **Aggiunte successive:** equilibratrici fissate a terra con piastra e tasselli, coni di serie e corredo per furgoni sui portaconi, battistrada sui pneumatici; operatore al posto di lavoro (si toglie dalla scheda Vista); sollevatore con cinque veicoli (utilitaria, berlina, coupé, SUV, furgone), prolunghe dei tamponi per i veicoli alti e comando mantenuto facoltativo accanto a quello a uomo presente. Nessun marchio in nessuna macchina.
 
 Macchine da officina da esplorare nel browser, anche dal telefono. Si sceglie la macchina dal menu in alto (o con l'indirizzo `#equilibratrice`, `#smontagomme`, `#eqmatch`, `#smontmatch`, `#sollevatore`):
 
