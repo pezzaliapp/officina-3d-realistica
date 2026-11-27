@@ -358,7 +358,7 @@ export function createEqMatch(section: Section, options?: EqMatchOptions): EqMat
     parts,
     order: o.order,
     view: o.view,
-    operatore: { x: -0.5, z: 0.66, ry: -0.2, dx: [0.75, 0.7], sx: [0.45, 1.0], busto: 0.1 },
+    operatore: { x: 0.07, z: 0.6, ry: 0 },
     partView: o.partView,
     physicsText: o.physicsText,
     get busy() { return ctrl.busy },

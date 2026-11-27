@@ -26,7 +26,6 @@ scene.add(operatore.root)
 /** L'operatore si toglie quando la macchina è smontata o sezionata: lì si guarda dentro. */
 function showOperator() {
   operatore.root.visible = ui.operatore.checked && !!m?.operatore && explode < 0.02 && section.amount < 0.02
-  if (m?.operatore) operatore.set(m.operatore)
   dirty = true
 }
 
@@ -164,6 +163,8 @@ function open(id: string) {
   back = null
   cycleView = false
   homeView(camera, controls, m.view)
+  operatore.reset()
+  if (m.operatore) operatore.update(0, typeof m.operatore === 'function' ? m.operatore() : m.operatore)
   showOperator()
   dirty = true
 }
@@ -346,6 +347,8 @@ function frame(now: number) {
   timer.update(now)
   const dt = Math.max(0, Math.min(timer.getDelta(), 0.05))
   if (m.update(dt, now, flows)) dirty = true
+  // l'operatore segue la macchina: le sue mani vanno dove serve in quel momento
+  if (operatore.root.visible && m.operatore && operatore.update(dt, typeof m.operatore === 'function' ? m.operatore() : m.operatore)) dirty = true
   followCycle()
   stepFly(dt)
   updateUi(now)

@@ -1,8 +1,9 @@
+import * as THREE from 'three'
 import { Section } from '../core/section'
 import { Machine, IND } from '../core/machine'
 import { InterferenceCheck, Hit } from '../core/interference'
 import { num, drawScope, setText } from '../ui'
-import { BalancerModel } from './model'
+import { BalancerModel, AXIS_Y } from './model'
 import { ConsoleDisplay } from './display'
 import { Controller } from './controller'
 import { PARTS } from './parts'
@@ -104,8 +105,25 @@ export function createBalancer(section: Section): Balancer {
     model,
     parts: PARTS,
     order: ['pneumatico', 'cerchio', 'pesi', 'ghiera', 'cono', 'accessori', 'flangia', 'albero', 'cannotto', 'struttura', 'sensori', 'encoder', 'freno', 'cinghia', 'motore', 'scheda', 'elettrico', 'calibro', 'carter', 'console', 'vaschetta', 'telaio', 'mobile', 'pedale'],
-    view: { target: [-0.12, 0.8, 0.1], halfWidth: 1.15 },
-    operatore: { x: -0.5, z: 0.66, ry: -0.2, dx: [0.75, 0.7], sx: [0.45, 1.0], busto: 0.1 },
+    view: { target: [0.0, 0.85, 0.15], halfWidth: 1.15, dir: [1.5, 0.55, 0.55] },
+    // L'operatore lavora davanti alla ruota: abbassa e alza il carter dalla maniglia, prende i pesi
+    // dalla vaschetta e li aggancia a ore 12 sulla balconata indicata, tenendo ferma la ruota.
+    operatore: () => {
+      const geo = wheelGeometry(spec), cx = LAYOUT.flangeFace - spec.et, h = geo.width / 2
+      const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+      let dx: THREE.Vector3 | null = null, sx: THREE.Vector3 | null = null, busto = 0.06
+      const mano = ctrl.mano
+      if (mano) {
+        const applica = mano.fase === 'applica'
+        busto = applica ? 0.45 : 0.2
+        dx = applica ? V(cx + (mano.piano === 'int' ? -1 : 1) * (h + 0.016), AXIS_Y + geo.rimR + 0.035, 0.03) : V(-0.1, 1.04, 0.2)
+        sx = V(cx - 0.03, AXIS_Y + geo.tireR * 0.78, geo.tireR * 0.64)
+      } else if (ctrl.guard !== ctrl.guardTarget || ctrl.stato === 'carter') {
+        dx = model.maniglia.getWorldPosition(V(0, 0, 0))
+        busto = 0.18
+      }
+      return { x: 0.07, z: 0.58, ry: 0, dx, sx, busto }
+    },
     physicsText: TEXT,
     get busy() { return ctrl.busy },
 

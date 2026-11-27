@@ -42,6 +42,12 @@ export class Controller {
   onWeights: () => void = () => {}
 
   get busy() { return this.stato !== 'pronto' && this.stato !== 'risultato' }
+  /** Cosa fa la mano dell'operatore durante il posizionamento: prende il peso dalla vaschetta o lo aggancia a ore 12. */
+  get mano(): { fase: 'presa' | 'applica'; piano: 'int' | 'est' } | null {
+    if (this.stato !== 'posiziona' || !this.posPlane) return null
+    const fermo = this.posTarget === null || (Math.abs(this.posTarget - this.b.angle) < 0.05 && Math.abs(this.posVel) < 0.3)
+    return { fase: fermo ? 'applica' : 'presa', piano: this.posPlane }
+  }
   get spinning() { return this.b.omega > 0.01 || this.b.motor !== 'off' }
 
   setWheel(spec: WheelSpec, xInner: number) {
@@ -119,7 +125,7 @@ export class Controller {
     this.posPlane = q.plane
     // Il peso va a ore 12: la ruota deve girare finché il suo angolo non è in alto.
     this.posTarget = this.b.angle + wrap(-q.angle - this.b.angle)
-    this.posWait = 0.45
+    this.posWait = 0.9
     this.messaggio = `Posizionamento ${q.plane === 'int' ? 'interno' : 'esterno'}: ${q.grams} g a ore 12`
   }
 
@@ -179,7 +185,7 @@ export class Controller {
           const q = this.queue.shift()!
           this.b.weights.push({ plane: q.plane, grams: q.grams, angle: q.angle })
           this.onWeights()
-          this.posWait = 0.45
+          this.posWait = 0.7
           this.posTarget = null
         }
       }

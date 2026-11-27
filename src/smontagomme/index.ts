@@ -829,7 +829,7 @@ export function createTireChanger(section: Section): TireChanger {
     parts: PARTS,
     order: ['pneumatico', 'cerchio', 'piatto', 'griffe', 'cilindri-griffe', 'palo', 'cilindro-palo', 'braccio', 'asta', 'bloccaggio', 'utensile', 'leva', 'stallonatore', 'paletta', 'cilindro-stallonatore', 'pulsantiera', 'elettrovalvola', 'tamponi', 'helper', 'helper-rullo', 'helper-disco', 'helper-cono', 'helper-cilindri', 'helper-comando', 'pedaliera', 'valvole', 'frl', 'gonfiaggio', 'riduttore', 'cinghia', 'motore', 'mobile'],
     view: { target: [0.0, 0.72, 0.0], halfWidth: 1.15 },
-    operatore: { x: -0.15, z: 1.05, ry: 0, dx: [0.8, 0.6], sx: [0.8, 0.6], busto: 0.15 },
+    operatore: { x: -0.15, z: 1.05, ry: 0 },
     physicsText: TEXT,
     get busy() { return job !== null },
 

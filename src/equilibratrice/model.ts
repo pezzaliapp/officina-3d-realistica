@@ -22,6 +22,8 @@ export class BalancerModel extends MachineModel {
   readonly wheel = new THREE.Group()
   readonly guard = new THREE.Group()
   readonly calSlide = new THREE.Group()
+  /** Punto di presa sul carter (segue il carter). */
+  readonly maniglia = new THREE.Object3D()
   readonly screen: THREE.Mesh
   readonly piezo: THREE.MeshStandardMaterial[] = []
   readonly beltMap: THREE.CanvasTexture
@@ -437,6 +439,10 @@ export class BalancerModel extends MachineModel {
     this.mesh(g, toAxis(revolveX([[0.4, 0.03], [0.41, 0.03], [0.41, 0.45], [0.4, 0.45]], 56, a0, al)), LOOK.plastic)
     this.mesh(g, toAxis(revolveX([[0.33, 0.44], [0.41, 0.44], [0.41, 0.45], [0.33, 0.45]], 56, a0, al)), LOOK.plastic)
     this.mesh(g, toAxis(revolveX([[0.38, 0.12], [0.412, 0.12], [0.412, 0.15], [0.38, 0.15]], 56, a0, al)), LOOK.accent)
+    // maniglia sul bordo anteriore del guscio: da qui l'operatore abbassa e alza il carter
+    this.mesh(g, box(0.16, 0.022, 0.03, 0.24, -0.03, 0.845), LOOK.dark)
+    this.maniglia.position.set(0.24, -0.03, 0.86)
+    this.guard.add(this.maniglia)
     // tubo del telaio: gira nelle boccole fissate al mobile
     this.mesh(g, cylX(0.013, -0.26, 0.45, 20), LOOK.dark)
     this.mesh(g, box(0.012, 0.012, 0.03, -0.13, -0.018, 0), LOOK.steel)
@@ -516,10 +522,14 @@ export class BalancerModel extends MachineModel {
     const { rimR: R, width: w } = wheelGeometry(spec)
     const h = w / 2
     for (const wt of list) {
-      const arc = (wt.grams / 6.8 / 100) / (R + 0.01)
-      const x0 = wt.plane === 'int' ? -h - 0.017 : h + 0.009
-      const g = revolveX([[R + 0.006, x0], [R + 0.014, x0], [R + 0.014, x0 + 0.008], [R + 0.006, x0 + 0.008]], 24, wt.angle - Math.PI / 2 - arc / 2, arc)
-      this.mesh(this.weightG, g, LOOK.lead)
+      // Peso a molla: corpo in zinco appoggiato alla faccia esterna della balconata e molla
+      // d'acciaio che scavalca il bordo e si aggancia tra balconata e tallone.
+      const s = wt.plane === 'int' ? -1 : 1
+      const xf = s * (h + 0.009), len = 0.012 + wt.grams * 0.0011
+      const arc = len / (R + 0.01), clip = 0.014 / (R + 0.02)
+      const mid = wt.angle - Math.PI / 2
+      this.mesh(this.weightG, revolveX([[R + 0.001, xf], [R + 0.0165, xf], [R + 0.0165, xf + s * 0.008], [R + 0.012, xf + s * 0.012], [R + 0.001, xf + s * 0.012]], 32, mid - arc / 2, arc), LOOK.lead)
+      this.mesh(this.weightG, revolveX([[R + 0.0165, xf + s * 0.006], [R + 0.021, xf + s * 0.004], [R + 0.021, xf - s * 0.009], [R + 0.0195, xf - s * 0.009], [R + 0.0195, xf + s * 0.003], [R + 0.0165, xf + s * 0.004]], 8, mid - clip / 2, clip), LOOK.steel)
     }
   }
 

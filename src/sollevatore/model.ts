@@ -315,6 +315,11 @@ export class LiftModel extends MachineModel {
     this.mesh(g, new THREE.CylinderGeometry(0.03, 0.03, 0.02, 24).rotateZ(Math.PI / 2).translate(x - 0.13, 1.35, z0 + 0.05), LOOK.accent)
   }
 
+  /** Posizione nel mondo di un pulsante del quadro (per la mano dell'operatore). */
+  puntoComando(k: 'su' | 'giu' | 'stop') {
+    return this.buttons[k].getWorldPosition(new THREE.Vector3())
+  }
+
   // ---------- bracci ----------
 
   private arm(i: number) {

@@ -442,10 +442,14 @@ export class BalancerModel extends MachineModel {
     const { rimR: R, width: w } = wheelGeometry(spec)
     const h = w / 2
     for (const wt of list) {
-      const arc = (wt.grams / 6.8 / 100) / (R + 0.01)
-      const x0 = wt.plane === 'int' ? -h - 0.017 : h + 0.009
-      const g = revolveX([[R + 0.006, x0], [R + 0.014, x0], [R + 0.014, x0 + 0.008], [R + 0.006, x0 + 0.008]], 24, wt.angle - Math.PI / 2 - arc / 2, arc)
-      this.mesh(this.weightG, g, LOOK.lead)
+      // Peso a molla: corpo in zinco appoggiato alla faccia esterna della balconata e molla
+      // d'acciaio che scavalca il bordo e si aggancia tra balconata e tallone.
+      const s = wt.plane === 'int' ? -1 : 1
+      const xf = s * (h + 0.009), len = 0.012 + wt.grams * 0.0011
+      const arc = len / (R + 0.01), clip = 0.014 / (R + 0.02)
+      const mid = wt.angle - Math.PI / 2
+      this.mesh(this.weightG, revolveX([[R + 0.001, xf], [R + 0.0165, xf], [R + 0.0165, xf + s * 0.008], [R + 0.012, xf + s * 0.012], [R + 0.001, xf + s * 0.012]], 32, mid - arc / 2, arc), LOOK.lead)
+      this.mesh(this.weightG, revolveX([[R + 0.0165, xf + s * 0.006], [R + 0.021, xf + s * 0.004], [R + 0.021, xf - s * 0.009], [R + 0.0195, xf - s * 0.009], [R + 0.0195, xf + s * 0.003], [R + 0.0165, xf + s * 0.004]], 8, mid - clip / 2, clip), LOOK.steel)
     }
   }
 

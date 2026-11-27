@@ -469,7 +469,11 @@ export function createLift(section: Section): Lift {
     parts: PARTS,
     order: ORDER,
     view: { target: [0, 1.75, 0], halfWidth: 3.2, dir: [-1, 0.5, 0.7] },
-    operatore: { x: -1.66, z: 0.8, ry: -0.4, dx: [1.3, 0.25], sx: [0.1, 0.15] },
+    // L'operatore sta al quadro: la mano va sul pulsante che in quel momento comanda il ponte.
+    operatore: () => {
+      const k = emergenza ? 'stop' : moto === 'salita' ? 'su' : moto === 'discesa' ? 'giu' : null
+      return { x: -1.62, z: 0.74, ry: -0.3, dx: k ? model.puntoComando(k) : null, busto: k ? 0.12 : 0.04 }
+    },
     stage: { maxDistance: 16, fog: [10, 22] },
     physicsText: TEXT,
     partView: (id) => model.viewOf(id),
