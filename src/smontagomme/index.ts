@@ -829,7 +829,40 @@ export function createTireChanger(section: Section): TireChanger {
     parts: PARTS,
     order: ['pneumatico', 'cerchio', 'piatto', 'griffe', 'cilindri-griffe', 'palo', 'cilindro-palo', 'braccio', 'asta', 'bloccaggio', 'utensile', 'leva', 'stallonatore', 'paletta', 'cilindro-stallonatore', 'pulsantiera', 'elettrovalvola', 'tamponi', 'helper', 'helper-rullo', 'helper-disco', 'helper-cono', 'helper-cilindri', 'helper-comando', 'pedaliera', 'valvole', 'frl', 'gonfiaggio', 'riduttore', 'cinghia', 'motore', 'mobile'],
     view: { target: [0.0, 0.72, 0.0], halfWidth: 1.15 },
-    operatore: { x: -0.15, z: 1.05, ry: 0 },
+    // L'operatore: di fianco per la stallonatura (tiene la ruota in piedi contro i tamponi), poi porta la
+    // ruota sul piatto e lavora davanti: piede sui pedali, leva alzatallone, mani sul pneumatico, pistola di gonfiaggio.
+    operatore: () => {
+      const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+      const fronte = { x: -0.02, z: 0.84, ry: 0 }, fianco = { x: 1.0, z: 0.48, ry: Math.PI / 2 }
+      const ruota = model.wheelPose.getWorldPosition(V(0, 0, 0))
+      const R = geo.tireR
+      let dx: THREE.Vector3 | null = null, sx: THREE.Vector3 | null = null, piede = false
+      if (!st.onTT && st.fase === 'pronta') {
+        // stallonatura: la destra tiene la ruota in piedi contro i tamponi
+        dx = V(ruota.x + 0.06, ruota.y + R * 0.93, ruota.z + 0.04)
+        // la sinistra la accompagna mentre la lama spinge
+        if (job && st.bb.mode !== 'riposo') sx = V(ruota.x + 0.1, ruota.y + R * 0.6, ruota.z + R * 0.75)
+        return { ...fianco, dx, sx }
+      }
+      if (!st.onTT) {
+        // ruota in mano, tra i tamponi e il piatto
+        if (job) { dx = V(ruota.x + 0.2, ruota.y + 0.05, ruota.z + R * 0.55); sx = V(ruota.x - 0.2, ruota.y + 0.05, ruota.z + R * 0.55) }
+        return { ...fronte, dx, sx }
+      }
+      piede = st.pedal.some((v) => v > 0.05) || Math.abs(st.ttOmega) > 1e-3
+      if (st.leverK > 0.01) {
+        dx = model.lever.localToWorld(V(0, 0.46, 0))
+        sx = V(-0.16, TT_Y + 0.14, TT_Z + R * 0.86)
+      } else if (st.flow > 0) {
+        dx = V(-0.37, 0.8, 0.33)
+      } else if (st.tire.away > 0.01 && st.tire.away < 0.99) {
+        const t = model.tireHolder.getWorldPosition(V(0, 0, 0))
+        dx = V(t.x + 0.2, t.y + 0.04, t.z + R * 0.5); sx = V(t.x - 0.2, t.y + 0.04, t.z + R * 0.5)
+      } else if (job) {
+        dx = V(0.17, TT_Y + 0.13, TT_Z + R * 0.88); sx = V(-0.17, TT_Y + 0.13, TT_Z + R * 0.88)
+      }
+      return { ...fronte, dx, sx, piede }
+    },
     physicsText: TEXT,
     get busy() { return job !== null },
 
