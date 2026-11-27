@@ -61,8 +61,21 @@ export class BalancerModel extends MachineModel {
     const t = 0.012, y0 = 0.11, y1 = 0.97, yc = (y0 + y1) / 2, H = y1 - y0
     const base = this.piece('mobile', [0, 0, 0])
     this.mesh(base, new RoundedBoxGeometry(0.64, 0.03, 0.62, 2, 0.008).translate(-0.31, 0.095, 0), LOOK.paint)
-    for (const [x, z] of [[-0.58, 0.27], [-0.04, 0.27], [-0.58, -0.27], [-0.04, -0.27]])
-      this.mesh(base, new THREE.CylinderGeometry(0.026, 0.03, 0.08, 20).translate(x, 0.04, z), LOOK.dark)
+    // Piastra di base appoggiata al pavimento e fissata con quattro tasselli: niente piedini.
+    this.mesh(base, new RoundedBoxGeometry(0.78, 0.012, 0.72, 2, 0.004).translate(-0.31, 0.006, 0), LOOK.dark)
+    for (const [x, z] of [[-0.665, 0.325], [0.045, 0.325], [-0.665, -0.325], [0.045, -0.325]]) {
+      this.mesh(base, new THREE.CylinderGeometry(0.016, 0.016, 0.003, 20).translate(x, 0.0135, z), LOOK.steel)
+      this.mesh(base, new THREE.CylinderGeometry(0.011, 0.011, 0.009, 6).translate(x, 0.0195, z), LOOK.steel)
+      this.mesh(base, new THREE.CylinderGeometry(0.005, 0.005, 0.012, 10).translate(x, 0.028, z), LOOK.steel)
+    }
+    // zoccolo: il mobile scende fino alla piastra; davanti resta la feritoia della leva del pedale
+    const zy = (0.012 + 0.11) / 2, zh = 0.11 - 0.012, px = -0.4275
+    this.mesh(base, box(0.012, zh, 0.6, -0.614, zy, 0), LOOK.paint)
+    this.mesh(base, box(0.012, zh, 0.6, -0.006, zy, 0), LOOK.paint)
+    this.mesh(base, box(0.596, zh, 0.012, -0.31, zy, -0.294), LOOK.paint)
+    this.mesh(base, box(px - 0.03 + 0.608, zh, 0.012, (px - 0.03 - 0.608) / 2, zy, 0.294), LOOK.paint)
+    this.mesh(base, box(-0.012 - (px + 0.03), zh, 0.012, (px + 0.03 - 0.012) / 2, zy, 0.294), LOOK.paint)
+    this.mesh(base, box(0.06, 0.02, 0.012, px, 0.1, 0.294), LOOK.paint)
     // perni portaconi sul fianco sinistro
     for (const z of [-0.12, 0.12]) {
       this.mesh(base, cylX(0.012, -0.72, -0.62).translate(0, 0.62, z), LOOK.steel)
@@ -171,14 +184,14 @@ export class BalancerModel extends MachineModel {
     const g = this.piece('vaschetta', [0, 0.56, 0.18])
     const y = 0.985, x0 = -0.6, x1 = -0.02, z0 = 0.02, z1 = 0.28
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0
-    this.mesh(g, box(w, 0.006, d, cx, y + 0.003, cz), LOOK.grey)
-    this.mesh(g, box(w, 0.035, 0.006, cx, y + 0.0175, z0), LOOK.grey)
-    this.mesh(g, box(w, 0.035, 0.006, cx, y + 0.0175, z1), LOOK.grey)
-    this.mesh(g, box(0.006, 0.035, d, x0, y + 0.0175, cz), LOOK.grey)
-    this.mesh(g, box(0.006, 0.035, d, x1, y + 0.0175, cz), LOOK.grey)
+    this.mesh(g, box(w, 0.006, d, cx, y + 0.003, cz), LOOK.plastic)
+    this.mesh(g, box(w, 0.035, 0.006, cx, y + 0.0175, z0), LOOK.plastic)
+    this.mesh(g, box(w, 0.035, 0.006, cx, y + 0.0175, z1), LOOK.plastic)
+    this.mesh(g, box(0.006, 0.035, d, x0, y + 0.0175, cz), LOOK.plastic)
+    this.mesh(g, box(0.006, 0.035, d, x1, y + 0.0175, cz), LOOK.plastic)
     const n = 6
-    for (let i = 1; i < n; i++) this.mesh(g, box(0.004, 0.03, d * 0.55, x0 + (w * i) / n, y + 0.015, z0 + d * 0.275), LOOK.grey)
-    this.mesh(g, box(w, 0.03, 0.004, cx, y + 0.015, z0 + d * 0.55), LOOK.grey)
+    for (let i = 1; i < n; i++) this.mesh(g, box(0.004, 0.03, d * 0.55, x0 + (w * i) / n, y + 0.015, z0 + d * 0.275), LOOK.plastic)
+    this.mesh(g, box(w, 0.03, 0.004, cx, y + 0.015, z0 + d * 0.55), LOOK.plastic)
     for (let i = 0; i < n; i++) {
       const len = 0.016 + i * 0.008
       for (let k = 0; k < 3; k++) this.mesh(g, box(len, 0.008, 0.012, x0 + (w * (i + 0.5)) / n, y + 0.01 + k * 0.009, z0 + 0.04 + k * 0.025), LOOK.lead)

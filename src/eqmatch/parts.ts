@@ -4,7 +4,7 @@ import type { PartInfo } from '../core/machine'
 export const PARTS: Record<string, PartInfo> = {
   mobile: {
     name: 'Mobile',
-    text: 'La carrozzeria in lamiera piegata e verniciata chiude la meccanica e la protegge dalla polvere dell\'officina. Sul fianco esce l\'albero; sui fianchi sono montati i perni portaconi.',
+    text: 'La carrozzeria in lamiera piegata e verniciata chiude la meccanica e la protegge dalla polvere dell\'officina. Sul fianco esce l\'albero; sui fianchi sono montati i perni portaconi. Sotto, la piastra di base si fissa al pavimento con quattro tasselli: la macchina non deve muoversi durante il lancio.',
     data: [
       { k: 'Ingombro mobile (L×P×H)', v: '620 × 600 × 960 mm', indicativo: true },
       { k: 'Lamiera', v: 'acciaio 1,2 mm', indicativo: true },

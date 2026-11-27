@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Section } from './section'
+import { treadMap } from './wheel'
 
 /** Aspetto di un materiale: colore, metallicità, ruvidità e colore del tratteggio in sezione. */
 export interface Look { c: number; m: number; r: number; h: number }
@@ -65,6 +66,7 @@ export class MachineModel {
     let m = this.matCache.get(key)
     if (!m) {
       m = this.section.register(new THREE.MeshStandardMaterial({ color: look.c, metalness: look.m, roughness: look.r }), look.h, front ? this.section.front : this.section.plane)
+      if (id === 'pneumatico' && look === LOOK.rubber) { m.bumpMap = treadMap(); m.bumpScale = 3 }
       this.matCache.set(key, m)
       this.part(id).mats.push(m)
     }

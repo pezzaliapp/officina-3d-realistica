@@ -79,6 +79,9 @@ export function wheelMeshes(spec: WheelSpec) {
     return [g ? r - 0.008 : r, x] as RX
   })
   const tire = revolveX([...outerP, ...inner.reverse(), outerP[0]], 120)
+  // coordinata v = posizione lungo la larghezza: serve al disegno del battistrada (treadMap)
+  const tp = tire.attributes.position, tuv = tire.attributes.uv
+  for (let i = 0; i < tp.count; i++) tuv.setY(i, tp.getX(i) / Wt + 0.5)
   return { rim, tire }
 }
 
@@ -167,4 +170,31 @@ export function tireHalfWidth(spec: WheelSpec, r: number) {
     best = Math.max(best, x0 + ((x1 - x0) * (r - r0)) / (r1 - r0))
   }
   return best
+}
+
+let tread: THREE.CanvasTexture | null = null
+/**
+ * Rilievo del battistrada: intagli trasversali a V tra le scanalature, ripetuti lungo il giro.
+ * Disegno generico, non copia un pneumatico in commercio. I fianchi restano lisci.
+ */
+export function treadMap() {
+  if (tread) return tread
+  const c = document.createElement('canvas')
+  c.width = 64; c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, 64, 256)
+  g.strokeStyle = '#111'; g.lineCap = 'butt'
+  // la fascia del battistrada sta tra v = 0,2 e v = 0,8
+  const y0 = 256 * 0.2, y1 = 256 * 0.8, ym = 128
+  for (const dx of [-64, 0, 64]) {
+    g.lineWidth = 7
+    g.beginPath(); g.moveTo(dx + 4, y0); g.lineTo(dx + 40, ym); g.lineTo(dx + 4, y1); g.stroke()
+    g.lineWidth = 3
+    g.beginPath(); g.moveTo(dx + 36, y0 + 6); g.lineTo(dx + 60, ym - 34); g.stroke()
+    g.beginPath(); g.moveTo(dx + 36, y1 - 6); g.lineTo(dx + 60, ym + 34); g.stroke()
+  }
+  tread = new THREE.CanvasTexture(c)
+  tread.wrapS = THREE.RepeatWrapping
+  tread.repeat.set(72, 1)
+  return tread
 }
