@@ -67,6 +67,7 @@ const PANE = `
   <div class="riga">
     <button data-id="ciclo" class="primario">▶ Ciclo completo</button>
     <button data-id="nuovo">Nuovo ciclo</button>
+    <button data-id="ferma" disabled>⏸ Ferma</button>
   </div>
   <p class="legenda">Pulsantiera dello stallonatore</p>
   <div class="riga">
@@ -198,6 +199,8 @@ export function createSmontMatch(section: Section): TireChanger {
     tools: { rullo: { ...PARK }, disco: { ...PARK }, cono: { ...PARK } } as Record<Tool, { swing: number; reach: number; drop: number }>,
   }
   let job: Co | null = null
+  /** Ciclo sospeso: macchina e operatore restano fermi dove sono finché non si riprende. */
+  let paused = false
   let stepId = ''
   let el: Record<string, HTMLElement> = {}
   let airPhase = 0
@@ -413,7 +416,8 @@ export function createSmontMatch(section: Section): TireChanger {
   /** Leva: presa dal piano, infilata accanto all'utensile, leva, e di nuovo sul piano. */
   function* leverWork(which: 'upper' | 'lower', during: (k: number) => void): Co {
     st.leverSet = which
-    yield* tween(1.3, (k) => (st.leverK = k))
+    // infilando la leva il tallone superiore comincia già ad allargarsi attorno alla punta
+    yield* tween(1.3, (k) => { st.leverK = k; if (which === 'upper') st.bulge.upper = Math.max(st.bulge.upper, 0.45 * Math.max(0, (k - 0.7) / 0.3)) })
     yield* tween(0.8, (k) => {
       st.leverK = 1 + k
       during(k)
@@ -578,7 +582,7 @@ export function createSmontMatch(section: Section): TireChanger {
       yield* pushTool('rullo', 0.035)
     }
     say('Con la leva il tallone superiore esce sopra la balconata, dietro')
-    yield* leverWork('upper', (k) => (st.bulge.upper = k))
+    yield* leverWork('upper', (k) => (st.bulge.upper = 0.45 + 0.55 * k))
     say('L\'asta scende: la testina entra tra tallone e cerchio e si blocca')
     yield* hexTo(true)
     say('Il piatto gira: il tallone superiore scivola sulla testina e fuori dal cerchio')
@@ -822,15 +826,17 @@ export function createSmontMatch(section: Section): TireChanger {
   function leverPose(): Pose {
     const rest = pose(-0.13, 0.745, 0.345, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2))
     const upper = st.leverSet === 'upper'
-    const tip = upper ? new THREE.Vector3(0.07, flangeTopY() + 0.02, TT_Z - flangeR() + 0.014) : new THREE.Vector3(0.07, flangeTopY() + 0.01, TT_Z - geo.rimR + 0.01)
-    const dIns = upper ? new THREE.Vector3(0.15, 0.85, -0.5) : new THREE.Vector3(0.1, 0.95, -0.25)
-    const dPrs = upper ? new THREE.Vector3(0.15, 0.45, -0.88) : new THREE.Vector3(0.1, 0.95, -0.3)
+    const tip = upper ? new THREE.Vector3(0.07, flangeTopY() + 0.02, TT_Z - flangeR() + 0.02) : new THREE.Vector3(0.07, flangeTopY() + 0.01, TT_Z - geo.rimR + 0.01)
+    // il manico sta dalla parte dell'operatore: la leva si infila quasi in piedi e poi si abbassa verso di lui,
+    // facendo perno sulla balconata, finché il tallone sale sulla testina
+    const dIns = upper ? new THREE.Vector3(0.12, 0.8, 0.55) : new THREE.Vector3(0.1, 0.95, 0.25)
+    const dPrs = upper ? new THREE.Vector3(0.12, 0.3, 0.95) : new THREE.Vector3(0.1, 0.9, 0.42)
     const qi = new THREE.Quaternion().setFromUnitVectors(Y, dIns.normalize())
     if (st.leverK > 1) {
       const k = st.leverK - 1
       return { pos: tip.clone().add(new THREE.Vector3(0, 0.02 * k, 0)), quat: qi.clone().slerp(new THREE.Quaternion().setFromUnitVectors(Y, dPrs.normalize()), k) }
     }
-    const lift = 0.45
+    const lift = 0.33
     return posePath([rest, pose(rest.pos.x, rest.pos.y + lift, rest.pos.z, qi), pose(tip.x, tip.y + lift, tip.z, qi), { pos: tip, quat: qi }], st.leverK)
   }
 
@@ -991,8 +997,10 @@ export function createSmontMatch(section: Section): TireChanger {
       }
       piede = st.pedal.some((v) => v > 0.05) || Math.abs(st.ttOmega) > 1e-3
       if (st.leverK > 0.01) {
-        dx = model.lever.localToWorld(V(0, 0.46, 0))
+        // la leva non si muove mai da sola: la destra la impugna dal piano fino a quando la riposa
+        dx = model.lever.localToWorld(V(0, 0.44, 0))
         sx = V(-0.16, TT_Y + 0.14, TT_Z + R * 0.86)
+        return { ...fronte, dx, sx, piede, tieni: true }
       } else if (st.flow > 0) {
         dx = V(-0.37, 0.8, 0.33)
       } else if (st.tire.away > 0.01 && st.tire.away < 0.99) {
@@ -1054,16 +1062,18 @@ export function createSmontMatch(section: Section): TireChanger {
       hc.addEventListener('change', () => { if (matching) hc.checked = true; useHelper = hc.checked })
       el.ciclo.addEventListener('click', () => start(ciclo()))
       el.nuovo.addEventListener('click', () => start(RUN.nuovo()))
+      el.ferma.addEventListener('click', () => { if (job) { paused = !paused; if (paused) st.msg = 'Fermo: premi Riprendi per continuare dal punto in cui eri' } })
       for (const b of ['stallona', 'ritorno', 'arresto'] as const) el['b-' + b].addEventListener('click', () => button(b))
     },
 
     update(dt, _now, flows) {
       sync()
       let moving = false
-      if (job) {
+      if (job && !paused) {
         moving = true
         if (job.next(dt).done) job = null
       }
+      if (!job) paused = false
       // pedali, pulsanti e motore
       for (let i = 0; i < st.pedal.length; i++) {
         const d = st.pedalT[i] - st.pedal[i]
@@ -1130,6 +1140,10 @@ export function createSmontMatch(section: Section): TireChanger {
         ;(el.helper as HTMLInputElement).disabled = matching
         el.torna.parentElement!.hidden = !(matching && st.fase === 'gonfia' && st.turned !== 0 && !job)
         setText(el.torna, `↩ Torna a ${match.ownerName} per la verifica`)
+        const ferma = el.ferma as HTMLButtonElement
+        ferma.disabled = !job
+        setText(ferma, paused ? '▶ Riprendi' : '⏸ Ferma')
+        ferma.classList.toggle('attivo', paused)
         const ciclo = el.ciclo as HTMLButtonElement
         ciclo.disabled = !!job || apart
         setText(ciclo, apart ? 'Rimonta per lavorare' : '▶ Ciclo completo')

@@ -17,6 +17,8 @@ export interface Posa {
   busto?: number
   /** Piede destro avanti su un pedale. */
   piede?: boolean
+  /** La mano destra impugna un attrezzo: non lo lascia mai, anche se deve allungarsi al massimo. */
+  tieni?: boolean
 }
 
 const mat = (c: number, r = 0.8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m })
@@ -163,9 +165,9 @@ export class Operatore {
       const rest = new THREE.Vector3(a.side * 0.05, -0.57, -0.1 - swing).applyQuaternion(r.getWorldQuaternion(q)).add(S)
       let want = goal ?? rest
       // un punto fuori portata non si insegue: il braccio resta giù
-      if (goal && goal.distanceTo(S) > REACH + 0.1) want = rest
+      if (goal && goal.distanceTo(S) > REACH + 0.1 && !(p.tieni && i === 0)) want = rest
       if (!a.at || snap) a.at = want.clone()
-      if (a.at.distanceToSquared(want) > 1e-8) { a.at.lerp(want, k); moving = true }
+      if (a.at.distanceToSquared(want) > 1e-8) { a.at.lerp(want, p.tieni && i === 0 && a.at.distanceTo(want) < 0.08 ? 1 : k); moving = true }
       if (want !== rest) { look.add(a.at); seen++ }
       this.reach(a, S, a.at)
     })

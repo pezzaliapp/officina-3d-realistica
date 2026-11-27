@@ -280,3 +280,4 @@ button.primario:disabled { background: #5a2a23; border-color: #5a2a23; color: #d
 .hud { top: calc(env(safe-area-inset-top) + 140px); font-size: 13px; }
 .etichetta { top: calc(env(safe-area-inset-top) + 176px); font-size: 14px; }
 .mini { color: var(--testo); font-size: 13px; border-color: #47525f; }
+.riga button.attivo { background: var(--b); border-color: var(--b); color: #0b0d11; font-weight: 700; }

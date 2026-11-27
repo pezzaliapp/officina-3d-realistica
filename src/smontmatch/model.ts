@@ -448,7 +448,7 @@ export class TireChangerModel extends MachineModel {
     this.lever.userData.front = true
     this.mesh(this.lever, new THREE.CylinderGeometry(0.011, 0.011, 0.5, 14).translate(0, 0.27, 0), LOOK.steel)
     this.mesh(this.lever, new THREE.CylinderGeometry(0.016, 0.016, 0.14, 16).translate(0, 0.46, 0), LOOK.accent)
-    this.mesh(this.lever, box(0.03, 0.05, 0.008, 0, 0.0, 0.006).rotateX(0.5), LOOK.steel)
+    this.mesh(this.lever, box(0.03, 0.05, 0.008, 0, 0.0, -0.006).rotateX(-0.5), LOOK.steel)
   }
 
   // ---------- stallonatore ----------
