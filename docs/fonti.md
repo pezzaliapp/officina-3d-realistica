@@ -8,6 +8,8 @@ Tutto a costo zero e con licenze che permettono l'uso, anche commerciale.
 |---|---|---|---|
 | `src/assets/aircraft_workshop_01_512.hdr` (e la sua copia in testo `officina-hdr.ts`, quella che l'app carica) | Fotografia a 360° di un'officina vera, ridotta a 512 × 256 px (0,45 MB). Dà la luce e i riflessi sui metalli; non si vede come sfondo. | Poly Haven, «Aircraft Workshop 01» — https://polyhaven.com/a/aircraft_workshop_01 (copia presa dal repository pubblico `google/model-viewer`, cartella `packages/shared-assets/environments`) | CC0 1.0: pubblico dominio, nessun obbligo |
 
+| `src/assets/operatore.glb` | L'operatore: corpo maschile adulto con scheletro (schiena, braccia, gambe, dita), tuta, scarpe e berretto, 0,8 MB. Costruito con `tools/operatore/build.py` da mesh base, forme «uomo adulto», scheletro e pesi delle articolazioni di MakeHuman; la tuta è la calzamaglia di riferimento della stessa mesh, allargata; scarpe e berretto sono ricavati dalla forma di piedi e testa. | MakeHuman — https://github.com/makehumancommunity/makehuman (cartella `makehuman/data`: `3dobjs/base.obj`, `targets/macrodetails`, `rigs/default.mhskel`, `rigs/default_weights.mhw`) | CC0 1.0 (vedi `LICENSE.ASSETS.md` del progetto MakeHuman) |
+
 Nient'altro viene da fuori: pavimento, pareti e plafoniere sono generati dal codice (`src/scene.ts`), e la geometria delle macchine resta procedurale.
 
 ## Come è fatta dentro l'equilibratrice: da dove viene ogni scelta

@@ -1,11 +1,14 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+// Corpo umano con scheletro: costruito dai dati CC0 di MakeHuman (vedi docs/fonti.md e tools/operatore/build.py).
+import modello from '../assets/operatore.glb?url'
 
 /**
- * Operatore: un manichino generico in tuta da lavoro, senza volto e senza marchi.
- * Le mani seguono i punti che la macchina gli indica (maniglia del carter, vaschetta dei
- * pesi, balconata del cerchio, pulsanti): spalla e gomito si calcolano con la cinematica
- * inversa a due segmenti. Non fa parte della macchina: non si seleziona e non entra nei
- * controlli di compenetrazione.
+ * Operatore: un uomo in tuta da lavoro, senza marchi, con uno scheletro vero (schiena, braccia,
+ * gambe, dita). Le mani seguono i punti che la macchina gli indica (maniglia del carter, vaschetta
+ * dei pesi, balconata del cerchio, leva, pulsanti): spalla e gomito si calcolano con la cinematica
+ * inversa a due segmenti, il busto si china e le ginocchia si piegano quanto serve per arrivarci.
+ * Non fa parte della macchina: non si seleziona e non entra nei controlli di compenetrazione.
  */
 export interface Posa {
   /** Posizione dei piedi (x, z) e direzione in cui guarda, rad attorno a y (0 = verso −z). Se cambia, ci cammina. */
@@ -21,85 +24,101 @@ export interface Posa {
   tieni?: boolean
 }
 
-const mat = (c: number, r = 0.8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m })
-const L1 = 0.3, L2 = 0.3, LEG = 0.42
-const DOWN = new THREE.Vector3(0, -1, 0)
-const REACH = L1 + L2 - 0.015
+const X = new THREE.Vector3(1, 0, 0)
+/** Dal polso al centro della presa nel palmo, m. */
+const PALM = 0.085
+
+interface Arm {
+  side: number
+  upper: THREE.Bone; lower: THREE.Bone; wrist: THREE.Bone
+  /** Direzioni a riposo (spazio della figura) e lunghezze di braccio e avambraccio più palmo. */
+  d1: THREE.Vector3; d2: THREE.Vector3; l1: number; l2: number
+  /** Spalla a riposo nello spazio della figura. */
+  s0: THREE.Vector3
+  fingers: { bone: THREE.Bone; axis: THREE.Vector3; thumb: boolean }[]
+  at: THREE.Vector3 | null
+  grip: number
+}
+interface Leg { side: number; hip: THREE.Bone; knee: THREE.Bone; foot: THREE.Bone; l: number }
 
 export class Operatore {
   readonly root = new THREE.Group()
-  private body = new THREE.Group()
-  private torso = new THREE.Group()
-  private head = new THREE.Group()
-  private arms: { sh: THREE.Group; el: THREE.Group; side: number; at: THREE.Vector3 | null }[] = []
-  private legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group; side: number }[] = []
+  /** Chiamata quando il modello è caricato (serve a ridisegnare). */
+  onReady: () => void = () => {}
+  private ready = false
+  private bones = new Map<string, THREE.Bone>()
+  private rest = new Map<string, THREE.Vector3>()
+  private hipBone!: THREE.Bone
+  private hipY = 0
+  private spine: THREE.Bone[] = []
+  private head!: THREE.Bone
+  private arms: Arm[] = []
+  private legs: Leg[] = []
+  private pivot = new THREE.Vector3()
   private lean = 0.05
   private crouch = 0
   private step = 0
   private walk = 0
   private pedal = 0
   private placed = false
+  private last: Posa | null = null
 
   constructor() {
-    const tuta = mat(0x2b3f5c), maglia = mat(0x3a3d42), pelle = mat(0xc99a7a, 0.7), guanto = mat(0x1c1d20, 0.9), scarpa = mat(0x18191b, 0.6), casco = mat(0x2a2c30, 0.6)
-    const cap = (r: number, len: number, m: THREE.Material) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), m)
-    const add = (p: THREE.Object3D, o: THREE.Object3D, x: number, y: number, z: number) => { o.position.set(x, y, z); p.add(o); return o }
-    this.root.add(this.body)
-    // gambe articolate: anca → ginocchio → piede con scarpa antinfortunistica
-    for (const s of [1, -1]) {
-      const hip = new THREE.Group()
-      add(this.body, hip, s * 0.1, 0.9, 0)
-      add(hip, cap(0.075, LEG - 0.12, tuta), 0, -LEG / 2, 0)
-      const knee = new THREE.Group()
-      add(hip, knee, 0, -LEG, 0)
-      add(knee, cap(0.06, LEG - 0.1, tuta), 0, -LEG / 2, 0)
-      const foot = new THREE.Group()
-      add(knee, foot, 0, -LEG, 0)
-      add(foot, new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.27), scarpa), 0, -0.025, -0.04)
-      this.legs.push({ hip, knee, foot, side: s })
-    }
-    // bacino e busto (il busto si inclina dal bacino)
-    add(this.body, cap(0.11, 0.1, tuta).rotateZ(Math.PI / 2), 0, 0.93, 0)
-    add(this.body, this.torso, 0, 0.95, 0)
-    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.3, 6, 18), tuta)
-    chest.scale.set(1.15, 1, 0.78)
-    add(this.torso, chest, 0, 0.3, 0)
-    add(this.torso, cap(0.05, 0.05, pelle), 0, 0.6, 0)
-    add(this.torso, this.head, 0, 0.74, -0.01)
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 18), pelle)
-    skull.scale.set(0.92, 1.12, 1)
-    this.head.add(skull)
-    // berretto con visiera
-    const cupola = new THREE.Mesh(new THREE.SphereGeometry(0.108, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), casco)
-    cupola.scale.set(0.95, 0.85, 1.02)
-    add(this.head, cupola, 0, 0.035, 0)
-    add(this.head, new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.012, 0.09), casco), 0, 0.042, -0.13)
-    // braccia: spalla → gomito → mano
-    for (const s of [1, -1]) {
-      const sh = new THREE.Group()
-      add(this.torso, sh, s * 0.215, 0.5, 0)
-      add(sh, cap(0.05, L1 - 0.08, maglia), 0, -L1 / 2, 0)
-      const el = new THREE.Group()
-      add(sh, el, 0, -L1, 0)
-      add(el, cap(0.042, L2 - 0.1, maglia), 0, -L2 / 2 + 0.02, 0)
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), guanto)
-      hand.scale.set(0.8, 1.15, 0.6)
-      add(el, hand, 0, -L2, 0)
-      this.arms.push({ sh, el, side: s, at: null })
-    }
-    this.root.traverse((o) => {
+    new GLTFLoader().load(modello, (g) => this.build(g.scene), undefined, () => { /* senza modello l'app funziona lo stesso, senza operatore */ })
+  }
+
+  private build(scene: THREE.Object3D) {
+    this.root.add(scene)
+    scene.updateMatrixWorld(true)
+    scene.traverse((o) => {
       o.userData.noPick = true
-      const m = o as THREE.Mesh
-      if (m.isMesh) m.castShadow = m.receiveShadow = true
+      const b = o as THREE.Bone
+      if (b.isBone) { this.bones.set(b.name, b); this.rest.set(b.name, b.getWorldPosition(new THREE.Vector3())) }
+      const m = o as THREE.SkinnedMesh
+      if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false }
     })
+    // three toglie i punti dai nomi dei nodi: "upperarm01.R" diventa "upperarm01R"
+    const B = (n: string) => this.bones.get(n.replace('.', ''))!
+    const R = (n: string) => this.rest.get(n.replace('.', ''))!
+    this.hipBone = B('root')
+    this.hipY = this.hipBone.position.y
+    this.spine = ['spine05', 'spine04', 'spine03', 'spine02'].map(B)
+    this.head = B('head')
+    this.pivot.copy(R('spine05'))
+    for (const [side, s] of [[1, 'R'], [-1, 'L']] as const) {
+      const sh = R(`upperarm01.${s}`), el = R(`lowerarm01.${s}`), wr = R(`wrist.${s}`)
+      const d2 = wr.clone().sub(el)
+      const l2 = d2.length()
+      // dita: asse di flessione perpendicolare al dito e alla linea delle nocche
+      const across = R(`finger5-1.${s}`).clone().sub(R(`finger2-1.${s}`)).normalize()
+      const fingers: Arm['fingers'] = []
+      for (let f = 1; f <= 5; f++) for (let j = 1; j <= 3; j++) {
+        const bone = B(`finger${f}-${j}.${s}`)
+        if (!bone) continue
+        const next = j < 3 ? R(`finger${f}-${j + 1}.${s}`) : null
+        const dir = next ? next.clone().sub(R(`finger${f}-${j}.${s}`)) : R(`finger${f}-${j}.${s}`).clone().sub(R(`finger${f}-${j - 1}.${s}`))
+        fingers.push({ bone, axis: new THREE.Vector3().crossVectors(across, dir.normalize()).normalize(), thumb: f === 1 })
+      }
+      this.arms.push({
+        side, upper: B(`upperarm01.${s}`), lower: B(`lowerarm01.${s}`), wrist: B(`wrist.${s}`),
+        d1: el.clone().sub(sh).normalize(), d2: d2.clone().normalize(), l1: el.distanceTo(sh), l2: l2 + PALM, s0: sh.clone(), fingers, at: null, grip: 0,
+      })
+      const hip = R(`upperleg01.${s}`), kn = R(`lowerleg01.${s}`)
+      this.legs.push({ side, hip: B(`upperleg01.${s}`), knee: B(`lowerleg01.${s}`), foot: B(`foot.${s}`), l: hip.distanceTo(kn) })
+    }
+    this.ready = true
+    if (this.last) this.update(0, this.last)
+    this.onReady()
   }
 
   /**
-   * Porta il manichino verso la posa chiesta: cammina fino al posto, si china e piega le
+   * Porta l'operatore verso la posa chiesta: cammina fino al posto, si china e piega le
    * ginocchia quanto serve perché le mani arrivino, poi allunga le braccia. Con dt = 0 ci va di colpo.
    * Restituisce true finché qualcosa si sta ancora muovendo.
    */
   update(dt: number, p: Posa) {
+    this.last = p
+    if (!this.ready) return false
     const snap = dt <= 0 || !this.placed
     const k = snap ? 1 : 1 - Math.exp(-dt * 7)
     let moving = false
@@ -125,16 +144,19 @@ export class Operatore {
     const ped = p.piede && !walking ? 1 : 0
     if (Math.abs(ped - this.pedal) > 1e-3) { this.pedal += (ped - this.pedal) * k; moving = true }
 
-    // quanto chinarsi e quanto piegare le ginocchia: il minimo che porta le mani a destinazione
-    const goals = walking ? [null, null] : [p.dx ?? null, p.sx ?? null]
-    const yaw = r.rotation.y, cs = Math.cos(yaw), sn = Math.sin(yaw)
-    const shoulder = (side: number, lean: number, crouch: number) => {
-      const drop = 2 * LEG * (1 - Math.cos(crouch))
-      const lx = side * 0.215, ly = 0.95 - drop + 0.5 * Math.cos(lean), lz = -0.5 * Math.sin(lean)
-      return new THREE.Vector3(r.position.x + lx * cs + lz * sn, ly, r.position.z - lx * sn + lz * cs)
+    // i punti da raggiungere, nello spazio della figura (origine tra i piedi, sguardo verso −z)
+    r.updateMatrixWorld(true)
+    const inv = r.matrixWorld.clone().invert()
+    const goals = (walking ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => (g ? g.clone().applyMatrix4(inv) : null))
+    const L = this.legs[0].l
+    const shoulder = (a: Arm, lean: number, crouch: number) => {
+      const v = a.s0.clone().sub(this.pivot).applyAxisAngle(X, -lean).add(this.pivot)
+      v.y -= 2 * L * (1 - Math.cos(crouch))
+      return v
     }
+    // quanto chinarsi e quanto piegare le ginocchia: il minimo che porta le mani a destinazione
     let leanT = p.busto ?? 0.05, crouchT = 0
-    const ok = (lean: number, crouch: number) => goals.every((g, i) => !g || g.distanceTo(shoulder(i ? -1 : 1, lean, crouch)) <= REACH)
+    const ok = (lean: number, crouch: number) => goals.every((g, i) => !g || g.distanceTo(shoulder(this.arms[i], lean, crouch)) <= this.arms[i].l1 + this.arms[i].l2 - 0.015)
     search: {
       for (const c of [0, 0.35, 0.6, 0.85]) for (const l of [leanT, 0.2, 0.35, 0.5, 0.65, 0.8]) {
         if (l < leanT) continue
@@ -144,62 +166,75 @@ export class Operatore {
     }
     if (Math.abs(leanT - this.lean) > 1e-4) { this.lean += (leanT - this.lean) * k; moving = true }
     if (Math.abs(crouchT - this.crouch) > 1e-4) { this.crouch += (crouchT - this.crouch) * k; moving = true }
-    this.torso.rotation.x = -this.lean
-    this.body.position.y = -2 * LEG * (1 - Math.cos(this.crouch))
+
+    // schiena: l'inclinazione si distribuisce sulle vertebre; bacino giù quando le ginocchia si piegano
+    const parts = [0.4, 0.2, 0.2, 0.2]
+    this.spine.forEach((b, i) => (b.rotation.x = -this.lean * parts[i]))
+    this.hipBone.position.y = this.hipY - 2 * L * (1 - Math.cos(this.crouch)) - Math.abs(Math.sin(this.step)) * 0.012 * this.walk
     for (const leg of this.legs) {
       const sw = Math.sin(this.step + (leg.side > 0 ? 0 : Math.PI)) * this.walk
       const pd = leg.side > 0 ? this.pedal : 0
-      leg.hip.rotation.x = this.crouch + sw * 0.45 + pd * 0.5
-      leg.knee.rotation.x = -2 * this.crouch - Math.max(0, -sw) * 0.7 - pd * 0.3
-      leg.foot.rotation.x = this.crouch + pd * -0.2
+      leg.hip.rotation.x = this.crouch + sw * 0.42 + pd * 0.45
+      leg.knee.rotation.x = -2 * this.crouch - Math.max(0, -sw) * 0.7 - pd * 0.25
+      leg.foot.rotation.x = this.crouch + Math.max(0, -sw) * 0.3 - pd * 0.2
     }
     r.updateMatrixWorld(true)
 
-    const S = new THREE.Vector3(), q = new THREE.Quaternion(), look = new THREE.Vector3()
+    const S = new THREE.Vector3(), look = new THREE.Vector3()
     let seen = 0
     goals.forEach((goal, i) => {
       const a = this.arms[i]
-      a.sh.getWorldPosition(S)
+      S.copy(a.upper.getWorldPosition(new THREE.Vector3())).applyMatrix4(inv)
       // a riposo: mano lungo il fianco, un poco avanti (camminando oscilla)
-      const swing = Math.sin(this.step + (a.side > 0 ? Math.PI : 0)) * this.walk * 0.18
-      const rest = new THREE.Vector3(a.side * 0.05, -0.57, -0.1 - swing).applyQuaternion(r.getWorldQuaternion(q)).add(S)
+      const swing = Math.sin(this.step + (a.side > 0 ? Math.PI : 0)) * this.walk * 0.2
+      const rest = new THREE.Vector3(S.x + a.side * 0.07, S.y - (a.l1 + a.l2) * 0.97, S.z - 0.06 - swing)
+      const reach = a.l1 + a.l2
+      const hold = !!p.tieni && i === 0
       let want = goal ?? rest
       // un punto fuori portata non si insegue: il braccio resta giù
-      if (goal && goal.distanceTo(S) > REACH + 0.1 && !(p.tieni && i === 0)) want = rest
+      if (goal && goal.distanceTo(S) > reach + 0.1 && !hold) want = rest
       if (!a.at || snap) a.at = want.clone()
-      if (a.at.distanceToSquared(want) > 1e-8) { a.at.lerp(want, p.tieni && i === 0 && a.at.distanceTo(want) < 0.08 ? 1 : k); moving = true }
-      if (want !== rest) { look.add(a.at); seen++ }
+      if (a.at.distanceToSquared(want) > 1e-8) { a.at.lerp(want, hold && a.at.distanceTo(want) < 0.08 ? 1 : k); moving = true }
+      const working = want !== rest
+      if (working) { look.add(a.at); seen++ }
+      // le dita si chiudono su quello che la mano tiene
+      const g = working ? (hold ? 1 : 0.55) : 0.18
+      if (Math.abs(g - a.grip) > 1e-3) { a.grip += (g - a.grip) * k; moving = true }
       this.reach(a, S, a.at)
     })
     // la testa guarda dove lavorano le mani
     if (seen) {
       look.divideScalar(seen)
-      const local = this.torso.worldToLocal(look).sub(this.head.position)
-      this.head.rotation.set(Math.max(-0.7, Math.min(0.4, Math.atan2(local.y, Math.hypot(local.x, local.z)))), Math.max(-0.9, Math.min(0.9, Math.atan2(-local.x, -local.z))), 0, 'YXZ')
-    } else this.head.rotation.set(0, 0, 0)
+      const h = this.head.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
+      const d = look.sub(h)
+      const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)) + this.lean
+      this.head.rotation.set(Math.max(-0.6, Math.min(0.35, pitch)), Math.max(-0.9, Math.min(0.9, Math.atan2(-d.x, -d.z))), 0, 'YXZ')
+    } else this.head.rotation.set(this.lean * 0.6, 0, 0)
     return moving
   }
 
-  /** Cinematica inversa a due segmenti: spalla S, mano in T, gomito verso il basso e un poco in fuori. */
-  private reach(a: { sh: THREE.Group; el: THREE.Group; side: number }, S: THREE.Vector3, T: THREE.Vector3) {
+  /** Cinematica inversa a due segmenti nello spazio della figura: spalla S, presa in T, gomito in basso e in fuori. */
+  private reach(a: Arm, S: THREE.Vector3, T: THREE.Vector3) {
     const d = T.clone().sub(S)
-    const len = Math.min(Math.max(d.length(), 0.12), L1 + L2 - 0.005)
+    const len = Math.min(Math.max(d.length(), 0.12), a.l1 + a.l2 - 0.004)
     d.normalize()
-    const along = (L1 * L1 - L2 * L2 + len * len) / (2 * len)
-    const off = Math.sqrt(Math.max(L1 * L1 - along * along, 0))
-    const q = new THREE.Quaternion()
-    const pole = new THREE.Vector3(a.side * 0.5, -1, 0.35).applyQuaternion(this.root.getWorldQuaternion(q))
+    const along = (a.l1 * a.l1 - a.l2 * a.l2 + len * len) / (2 * len)
+    const off = Math.sqrt(Math.max(a.l1 * a.l1 - along * along, 0))
+    const pole = new THREE.Vector3(a.side * 0.55, -1, 0.4)
     pole.addScaledVector(d, -pole.dot(d))
     if (pole.lengthSq() < 1e-6) pole.set(a.side, 0, 0)
     pole.normalize()
     const E = S.clone().addScaledVector(d, along).addScaledVector(pole, off)
     const hand = S.clone().addScaledVector(d, len)
-    // spalla: l'asse −y del braccio punta al gomito
-    const inv = a.sh.parent!.getWorldQuaternion(q).clone().invert()
-    a.sh.quaternion.setFromUnitVectors(DOWN, E.clone().sub(S).normalize().applyQuaternion(inv))
-    a.sh.updateMatrixWorld(true)
-    const inv2 = a.sh.getWorldQuaternion(q).clone().invert()
-    a.el.quaternion.setFromUnitVectors(DOWN, hand.sub(E).normalize().applyQuaternion(inv2))
+    // le ossa a riposo non hanno rotazione: la rotazione nel mondo è la differenza dalla posa di riposo
+    const figure = this.root.getWorldQuaternion(new THREE.Quaternion()).invert()
+    const parent = figure.clone().multiply(a.upper.parent!.getWorldQuaternion(new THREE.Quaternion()))
+    const q1 = new THREE.Quaternion().setFromUnitVectors(a.d1, E.clone().sub(S).normalize())
+    a.upper.quaternion.copy(parent.invert().multiply(q1))
+    const q2 = new THREE.Quaternion().setFromUnitVectors(a.d2, hand.sub(E).normalize())
+    a.lower.quaternion.copy(q1.clone().invert().multiply(q2))
+    for (const f of a.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, a.grip * (f.thumb ? 0.35 : 1.0))
+    a.upper.updateMatrixWorld(true)
   }
 
   /** Dimentica dove erano le mani: alla prossima posa ci vanno di colpo (cambio macchina). */
