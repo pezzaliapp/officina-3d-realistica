@@ -1015,7 +1015,7 @@ export function createSmontMatch(section: Section): TireChanger {
         { c: V(HC.x, 1.0, HC.z), asse: V(0, 1, 0), r: 0.09, h: 1.0 },
         // braccio dello stallonatore e mobile: l'operatore non ci si mette sopra e non ci infila le braccia
         { ...ostacoloDa(model.bb), soloCorpo: true },
-        { c: V(0, 0.41, -0.02), asse: V(0, 1, 0), r: 0.44, h: 0.41, corpo: true },
+        { c: V(0, 0.41, -0.02), asse: V(0, 1, 0), r: 0.44, h: 0.41, corpo: true, soloCorpo: true },
       ] as Ostacolo[]
       if (st.tire.away > 0.01) ostacoli.push({ c: gomma, asse: asse(model.tireHolder), r: R, h: geo.tireW / 2 })
       // camminando gira attorno alla macchina, non ci passa in mezzo
@@ -1044,7 +1044,7 @@ export function createSmontMatch(section: Section): TireChanger {
         const g2 = V(o.x, o.y, o.z).addScaledVector(n, rr * c40).addScaledVector(lato, -rr * s40)
         // la mano destra prende il punto alla sua destra
         const destra = V(d.z, 0, -d.x)
-        const primo = g1.clone().sub(o).dot(destra) < g2.clone().sub(o).dot(destra)
+        const primo = g1.clone().sub(o).dot(destra) > g2.clone().sub(o).dot(destra)
         dx = primo ? g1 : g2; sx = primo ? g2 : g1
         const dist = R + 0.3
         return { x: o.x + d.x * dist, z: o.z + d.z * dist, ry: Math.atan2(d.x, d.z), dx, sx, porta: true, ostacoli, zona }

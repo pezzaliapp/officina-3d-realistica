@@ -258,6 +258,9 @@ export class Operatore {
       for (const o of obst) q = fuori(o, q, 0.035)
       return q
     })
+    // le braccia non si incrociano mai: se il punto della destra sta a sinistra di quello della sinistra, si scambiano
+    const scambio = !!(goals[0] && goals[1] && !p.tieni && goals[0].x < goals[1].x - 0.02)
+    if (scambio) goals.reverse()
     const L = this.legs[0].l
     const shoulder = (a: Arm, lean: number, crouch: number) => {
       const v = a.s0.clone().sub(this.pivot).applyAxisAngle(X, -lean).add(this.pivot)
@@ -335,8 +338,10 @@ export class Operatore {
       if (Math.abs(g - a.grip) > 1e-3) { a.grip += (g - a.grip) * k; moving = true }
       if (this.reach(a, S, a.at, snap ? 1 : Math.min(1, k * 0.8))) moving = true
     })
-    if (p.inMano && this.arms[0].at) {
-      const w = this.arms[0].at.clone().applyMatrix4(r.matrixWorld)
+    // l'oggetto sta nella mano che fa il lavoro della destra (l'altra, se le mani si sono scambiate)
+    const mano = this.arms[scambio ? 1 : 0]
+    if (p.inMano && mano.at) {
+      const w = mano.at.clone().applyMatrix4(r.matrixWorld)
       p.inMano.position.copy(p.inMano.parent ? p.inMano.parent.worldToLocal(w) : w)
     }
     // la testa guarda dove lavorano le mani
