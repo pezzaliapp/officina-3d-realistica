@@ -7,7 +7,7 @@ import { match, touch, turnFor, halfTurnMarks, Marks, MatchRequest, VALVE } from
 import { num, setText } from '../ui'
 import { nav } from '../core/nav'
 import { PARTS } from './parts'
-import { TireChangerModel, MATCH_FACE, MATCH_GAP, TT_Y, TT_Z, COL_P, BB_P, BLADE, BLADE_Y, BLADE_HALF, PAD_X, BB_LEVER, BB_ANCHOR, HOLD, JAW_LIP, JAW_TOP, HelperTool, Press } from './model'
+import { TireChangerModel, MATCH_FACE, MATCH_GAP, TT_Y, TT_Z, COL_P, HC, BB_P, BLADE, BLADE_Y, BLADE_HALF, PAD_X, BB_LEVER, BB_ANCHOR, HOLD, JAW_LIP, JAW_TOP, HelperTool, Press } from './model'
 import { SPEC, BAR, area, tireData, turntableTorque, jawForce, inflowRate, pressureRise, reduction } from './physics'
 
 type Fase = 'pronta' | 'stallonata' | 'bloccata' | 'smontata' | 'montata' | 'ruotata' | 'gonfia'
@@ -198,6 +198,8 @@ export function createSmontMatch(section: Section): TireChanger {
     press: new Map<'rullo' | 'disco', { x: number; z: number; depth: number }>(),
     tools: { rullo: { ...PARK }, disco: { ...PARK }, cono: { ...PARK } } as Record<Tool, { swing: number; reach: number; drop: number }>,
   }
+  /** Ultima posizione vista della ruota: serve a capire quando si sta spostando e va portata. */
+  const portaStato = { ruota: new THREE.Vector3(), t: 0 }
   let job: Co | null = null
   /** Ciclo sospeso: macchina e operatore restano fermi dove sono finché non si riprende. */
   let paused = false
@@ -983,37 +985,58 @@ export function createSmontMatch(section: Section): TireChanger {
       const ruota = model.wheelPose.getWorldPosition(V(0, 0, 0))
       const R = geo.tireR
       let dx: THREE.Vector3 | null = null, sx: THREE.Vector3 | null = null, piede = false
-      // ruota e pneumatico: mani, braccia e busto li girano attorno
+      // ruota, pneumatico, palo e colonna del braccio di aiuto: mani, braccia e busto li girano attorno
       const asse = (o: THREE.Object3D) => V(1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).normalize()
-      const ostacoli = [{ c: ruota, asse: asse(model.wheelPose), r: R, h: geo.tireW / 2 }]
-      if (st.tire.away > 0.01) ostacoli.push({ c: model.tireHolder.getWorldPosition(V(0, 0, 0)), asse: asse(model.tireHolder), r: R, h: geo.tireW / 2 })
+      const gomma = model.tireHolder.getWorldPosition(V(0, 0, 0))
+      const ostacoli = [
+        { c: ruota, asse: asse(model.wheelPose), r: R, h: geo.tireW / 2 },
+        { c: V(COL_P.x, 1.1, COL_P.z), asse: V(0, 1, 0), r: 0.11, h: 1.1 },
+        { c: V(HC.x, 1.0, HC.z), asse: V(0, 1, 0), r: 0.09, h: 1.0 },
+      ]
+      if (st.tire.away > 0.01) ostacoli.push({ c: gomma, asse: asse(model.tireHolder), r: R, h: geo.tireW / 2 })
+      // camminando gira attorno alla macchina, non ci passa in mezzo
+      const zona = { x: 0.12, z: 0, r: 0.78 }
+      // Quello che si sposta lo porta l'operatore: la ruota tra tamponi e piatto, il pneumatico quando esce
+      // dal cerchio. Si mette dalla parte esterna, lo tiene con due mani e gli cammina insieme.
+      const mossa = (o: THREE.Vector3, prev: THREE.Vector3) => { const m = o.distanceTo(prev) > 1e-4; prev.copy(o); return m }
+      if (mossa(ruota, portaStato.ruota)) portaStato.t = 14
+      const gommaVia = st.tire.away > 0.01 && st.tire.away < 0.99
+      if (portaStato.t > 0 || gommaVia) {
+        portaStato.t--
+        const o = gommaVia ? gomma : ruota
+        const d = V(o.x - zona.x, 0, o.z - zona.z)
+        const fuoriCentro = Math.min(1, d.length() / 0.4)
+        if (d.lengthSq() < 1e-6) d.set(0, 0, 1)
+        d.normalize().lerp(V(0, 0, 1), 1 - fuoriCentro).normalize()
+        const lato = V(d.z, 0, -d.x)
+        // ruota in piedi: le mani stanno in alto sul battistrada; sdraiata: sul bordo verso l'operatore
+        const giu = Math.abs(asse(gommaVia ? model.tireHolder : model.wheelPose).y)
+        const su = R * 0.78 * (1 - giu) + 0.03 * giu, verso = R * 0.2 * (1 - giu) + R * 0.75 * giu
+        dx = V(o.x, o.y + su, o.z).addScaledVector(lato, -0.2).addScaledVector(d, verso)
+        sx = V(o.x, o.y + su, o.z).addScaledVector(lato, 0.2).addScaledVector(d, verso)
+        const dist = R + 0.3
+        return { x: o.x + d.x * dist, z: o.z + d.z * dist, ry: Math.atan2(d.x, d.z), dx, sx, porta: true, ostacoli, zona }
+      }
       if (!st.onTT && st.fase === 'pronta') {
         // stallonatura: la destra tiene la ruota in piedi contro i tamponi
         dx = V(ruota.x + 0.06, ruota.y + R * 0.93, ruota.z + 0.04)
         // la sinistra la accompagna mentre la lama spinge
         if (job && st.bb.mode !== 'riposo') sx = V(ruota.x + 0.1, ruota.y + R * 0.6, ruota.z + R * 0.75)
-        return { ...fianco, dx, sx, ostacoli }
+        return { ...fianco, dx, sx, ostacoli, zona }
       }
-      if (!st.onTT) {
-        // ruota in mano, tra i tamponi e il piatto
-        if (job) { dx = V(ruota.x + 0.2, ruota.y + 0.05, ruota.z + R * 0.55); sx = V(ruota.x - 0.2, ruota.y + 0.05, ruota.z + R * 0.55) }
-        return { ...fronte, dx, sx, ostacoli }
-      }
+      if (!st.onTT) return { ...fronte, dx, sx, ostacoli, zona }
       piede = st.pedal.some((v) => v > 0.05) || Math.abs(st.ttOmega) > 1e-3
       if (st.leverK > 0.01) {
         // la leva non si muove mai da sola: la destra la impugna dal piano fino a quando la riposa
         dx = model.lever.localToWorld(V(0, 0.44, 0))
         sx = V(-0.16, TT_Y + 0.14, TT_Z + R * 0.86)
-        return { ...fronte, dx, sx, piede, tieni: true, ostacoli }
+        return { ...fronte, dx, sx, piede, tieni: true, ostacoli, zona }
       } else if (st.flow > 0) {
         dx = V(-0.37, 0.8, 0.33)
-      } else if (st.tire.away > 0.01 && st.tire.away < 0.99) {
-        const t = model.tireHolder.getWorldPosition(V(0, 0, 0))
-        dx = V(t.x + 0.2, t.y + 0.04, t.z + R * 0.5); sx = V(t.x - 0.2, t.y + 0.04, t.z + R * 0.5)
       } else if (job) {
         dx = V(0.17, TT_Y + 0.13, TT_Z + R * 0.88); sx = V(-0.17, TT_Y + 0.13, TT_Z + R * 0.88)
       }
-      return { ...fronte, dx, sx, piede, ostacoli }
+      return { ...fronte, dx, sx, piede, ostacoli, zona }
     },
     partView: (id) => (id === 'matching' ? clampView() : null),
     cameraView: () => (st.focus && job ? clampView() : null),

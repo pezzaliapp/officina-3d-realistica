@@ -22,6 +22,10 @@ export interface Posa {
   piede?: boolean
   /** La mano destra impugna un attrezzo: non lo lascia mai, anche se deve allungarsi al massimo. */
   tieni?: boolean
+  /** Porta qualcosa con due mani (la ruota, il pneumatico): non lo lascia e gli cammina dietro più svelto. */
+  porta?: boolean
+  /** Ingombro a terra della macchina: camminando ci gira attorno, non ci passa in mezzo. */
+  zona?: { x: number; z: number; r: number }
   /** Oggetto che la mano destra porta con sé (un peso, un attrezzo piccolo): segue la mano. */
   inMano?: THREE.Object3D
   /** Corpi che mani, braccia e busto non devono attraversare (la ruota, il pneumatico): cilindri nel mondo. */
@@ -159,9 +163,26 @@ export class Operatore {
     if (snap) { r.position.set(p.x, 0, p.z); r.rotation.y = p.ry }
     else {
       if (dist > 1e-3) {
-        const s = Math.min(dist, 1.1 * dt)
-        r.position.x += (ddx / dist) * s
-        r.position.z += (ddz / dist) * s
+        const s = Math.min(dist, (p.porta ? 1.6 : 1.1) * dt)
+        let ux = ddx / dist, uz = ddz / dist
+        const zo = p.zona
+        if (zo) {
+          // se la linea retta verso il posto taglia l'ingombro della macchina, si cammina lungo il suo bordo
+          const cx = zo.x - r.position.x, cz = zo.z - r.position.z
+          const t = Math.max(0, Math.min(dist, cx * ux + cz * uz))
+          const near = Math.hypot(cx - ux * t, cz - uz * t)
+          const dc = Math.hypot(cx, cz)
+          if (near < zo.r - 0.02 && dist > 0.15) {
+            const lato = cx * uz - cz * ux > 0 ? 1 : -1
+            // tangente al cerchio, dalla parte più corta, con una spinta in fuori se si è entrati
+            ux = (-cz / dc) * -lato; uz = (cx / dc) * -lato
+            const fuoriK = Math.max(0, zo.r - dc) * 4
+            ux -= (cx / dc) * fuoriK; uz -= (cz / dc) * fuoriK
+            const n = Math.hypot(ux, uz); ux /= n; uz /= n
+          }
+        }
+        r.position.x += ux * s
+        r.position.z += uz * s
         this.step += s * 5.5
         walking = moving = true
       }
@@ -181,7 +202,7 @@ export class Operatore {
     const obst: Ostacolo[] = (p.ostacoli ?? []).map((o) => ({ c: o.c.clone().applyMatrix4(inv), asse: o.asse.clone().applyQuaternion(qinv).normalize(), r: o.r, h: o.h }))
     this.obst = obst
     // la mano si appoggia sulla superficie: un punto dentro un ostacolo viene portato fuori (palmo spesso 3,5 cm)
-    const goals = (walking ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => {
+    const goals = (walking && !p.porta ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => {
       if (!g) return null
       let q = g.clone().applyMatrix4(inv)
       for (const o of obst) q = fuori(o, q, 0.035)
@@ -246,7 +267,7 @@ export class Operatore {
       const swing = Math.sin(this.step + (a.side > 0 ? Math.PI : 0)) * this.walk * 0.2
       const rest = new THREE.Vector3(S.x + a.side * 0.07, S.y - (a.l1 + a.l2) * 0.97, S.z - 0.06 - swing)
       const reach = a.l1 + a.l2
-      const hold = !!p.tieni && i === 0
+      const hold = (!!p.tieni && i === 0) || !!p.porta
       let want = goal ?? rest
       // un punto fuori portata non si insegue: il braccio resta giù
       if (goal && goal.distanceTo(S) > reach + 0.1 && !hold) want = rest
@@ -260,7 +281,7 @@ export class Operatore {
       const working = want !== rest
       if (working) { look.add(a.at); seen++ }
       // le dita si chiudono su quello che la mano tiene
-      const g = working ? (hold ? 1 : 0.28) : 0.18
+      const g = working ? (hold && !p.porta ? 1 : 0.28) : 0.18
       if (Math.abs(g - a.grip) > 1e-3) { a.grip += (g - a.grip) * k; moving = true }
       if (this.reach(a, S, a.at, snap ? 1 : Math.min(1, k * 0.8))) moving = true
     })
