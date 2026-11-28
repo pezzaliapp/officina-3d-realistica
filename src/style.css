@@ -281,3 +281,22 @@ button.primario:disabled { background: #5a2a23; border-color: #5a2a23; color: #d
 .etichetta { top: calc(env(safe-area-inset-top) + 176px); font-size: 14px; }
 .mini { color: var(--testo); font-size: 13px; border-color: #47525f; }
 .riga button.attivo { background: var(--b); border-color: var(--b); color: #0b0d11; font-weight: 700; }
+
+/* ---------- telefono: intestazione su una riga, più spazio alla scena ---------- */
+@media (max-width: 899px) {
+  .barra { padding: calc(env(safe-area-inset-top) + 6px) 8px 6px; gap: 6px; }
+  .marchio { flex: 1; min-width: 0; padding: 5px 6px; gap: 6px; border-radius: 12px; }
+  .marchio img, .marchio strong { display: none; }
+  .marchio > div { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+  .scegli { margin: 0; flex: 1; min-width: 0; }
+  .scegli select { width: 100%; max-width: none; min-height: 40px; font-size: 15px; text-overflow: ellipsis; }
+  .azioni-macchina { display: flex; margin: 0; flex: none; }
+  .mini { min-height: 40px; min-width: 40px; padding: 0 10px; font-size: 18px; border-radius: 10px; }
+  .mini .lungo { display: none; }
+  .tondo { flex: none; }
+  .hud { top: calc(env(safe-area-inset-top) + 62px); left: 8px; }
+  .etichetta { top: calc(env(safe-area-inset-top) + 96px); }
+  .pannello { height: min(40vh, 400px); }
+  .schede { padding-top: 2px; padding-bottom: 6px; }
+  .schede button { padding: 7px 4px; }
+}

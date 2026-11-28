@@ -1,6 +1,6 @@
 import './style.css'
 import * as THREE from 'three'
-import { createStage, homeView, viewPose, markShadows } from './scene'
+import { createStage, homeView, viewPose, markShadows, schermo } from './scene'
 import { Section } from './core/section'
 import { Machine, View } from './core/machine'
 import { createBalancer } from './equilibratrice'
@@ -73,8 +73,14 @@ function layout() {
   camera.aspect = w / h
   const desk = w >= 900
   const closed = ui.pannello.classList.contains('chiuso')
-  if (desk) camera.setViewOffset(w, h, 198, 0, w, h)
-  else camera.setViewOffset(w, h, 0, closed ? 30 : ui.pannello.offsetHeight / 2 - 20, w, h)
+  if (desk) { camera.setViewOffset(w, h, 198, 0, w, h); schermo.libero = 1 }
+  else {
+    // telefono: la scena si centra nella fascia libera tra l'intestazione e il pannello
+    const top = (document.querySelector('.barra') as HTMLElement).getBoundingClientRect().bottom
+    const bottom = h - (closed ? 92 : ui.pannello.offsetHeight)
+    camera.setViewOffset(w, h, 0, h / 2 - (top + bottom) / 2, w, h)
+    schermo.libero = Math.max(0.25, (bottom - top) / h)
+  }
   camera.updateProjectionMatrix()
   dirty = true
 }

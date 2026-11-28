@@ -274,6 +274,9 @@ export function homeView(camera: THREE.PerspectiveCamera, controls: OrbitControl
   controls.update()
 }
 
+/** Quota dello schermo, in altezza, libera da intestazione e pannello (1 = tutto). La imposta il layout. */
+export const schermo = { libero: 1 }
+
 /** Posizione della camera e punto guardato per un'inquadratura. */
 export function viewPose(camera: THREE.PerspectiveCamera, view: View) {
   const aspect = window.innerWidth / window.innerHeight
@@ -282,5 +285,7 @@ export function viewPose(camera: THREE.PerspectiveCamera, view: View) {
   const halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect
   const target = new THREE.Vector3(...view.target)
   const dir = new THREE.Vector3(...(view.dir ?? [1.0, 0.5, 1.2])).normalize()
-  return { position: target.clone().addScaledVector(dir, Math.max(view.halfWidth * 2.9, view.halfWidth / halfW)), target }
+  // sul telefono la macchina deve stare tutta nella fascia libera sopra il pannello
+  const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * schermo.libero
+  return { position: target.clone().addScaledVector(dir, Math.max(view.halfWidth * 2.9, view.halfWidth / halfW, (view.halfWidth * 0.78) / halfH)), target }
 }
