@@ -113,11 +113,15 @@ export function createBalancer(section: Section): Balancer {
       const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
       let dx: THREE.Vector3 | null = null, sx: THREE.Vector3 | null = null, busto = 0.06
       const mano = ctrl.mano
+      model.pesoMano.visible = ctrl.inMano
       if (mano) {
-        const applica = mano.fase === 'applica'
-        busto = applica ? 0.45 : 0.2
-        dx = applica ? V(cx + (mano.piano === 'int' ? -1 : 1) * (h + 0.016), AXIS_Y + geo.rimR + 0.035, 0.03) : V(-0.1, 1.04, 0.2)
-        sx = V(cx - 0.03, AXIS_Y + geo.tireR * 0.78, geo.tireR * 0.64)
+        const cerchio = V(cx + (mano.piano === 'int' ? -1 : 1) * (h + 0.016), AXIS_Y + geo.rimR + 0.035, 0.03)
+        const gomma = V(cx - 0.03, AXIS_Y + geo.tireR * 0.78, geo.tireR * 0.64)
+        // un gesto alla volta: tasto di posizione con la sinistra, poi il peso dalla vaschetta al cerchio con la destra
+        if (mano.fase === 'tasto') sx = model.tasto.getWorldPosition(V(0, 0, 0))
+        else if (mano.fase === 'presa') dx = V(-0.1, 1.04, 0.2)
+        else if (mano.fase === 'porta' || mano.fase === 'applica') { dx = cerchio; sx = gomma }
+        busto = 0.1
       } else if (ctrl.guard !== ctrl.guardTarget || ctrl.stato === 'carter') {
         dx = model.maniglia.getWorldPosition(V(0, 0, 0))
         busto = 0.18
@@ -128,7 +132,7 @@ export function createBalancer(section: Section): Balancer {
       // l'operatore sta un passo indietro, e si avvicina alla ruota solo a carter aperto.
       const aperto = ctrl.guardTarget !== 0 && Math.abs(ctrl.guard - ctrl.guardTarget) < 0.08
       if (ctrl.guard > -1.0) ostacoli.push({ c: V(0.24, AXIS_Y, 0), asse: V(1, 0, 0), r: 0.42, h: 0.22 })
-      return { x: 0.07, z: aperto ? 0.58 : 0.86, ry: 0, dx, sx, busto, ostacoli }
+      return { x: 0.07, z: aperto ? 0.58 : 0.86, ry: 0, dx, sx, busto, ostacoli, inMano: model.pesoMano }
     },
     physicsText: TEXT,
     get busy() { return ctrl.busy },

@@ -22,6 +22,9 @@ export class BalancerModel extends MachineModel {
   readonly wheel = new THREE.Group()
   readonly guard = new THREE.Group()
   readonly calSlide = new THREE.Group()
+  /** Tasto di posizione sulla console e peso che l'operatore tiene in mano. */
+  readonly tasto = new THREE.Object3D()
+  pesoMano!: THREE.Mesh
   /** Punto di presa sul carter (segue il carter). */
   readonly maniglia = new THREE.Object3D()
   readonly screen: THREE.Mesh
@@ -188,6 +191,12 @@ export class BalancerModel extends MachineModel {
       const b = this.mesh(head, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 20).rotateX(Math.PI / 2), i === 2 ? LOOK.accent : LOOK.grey)
       b.position.set(-0.16 + i * 0.08, -0.135, 0.037)
     }
+    this.tasto.position.set(0, -0.135, 0.05)
+    head.add(this.tasto)
+    // il peso preso dalla vaschetta, finché non è agganciato al cerchio
+    this.pesoMano = this.mesh(this.root, new RoundedBoxGeometry(0.05, 0.014, 0.016, 2, 0.003), LOOK.lead)
+    this.pesoMano.userData.noPick = true
+    this.pesoMano.visible = false
     return scr
   }
 

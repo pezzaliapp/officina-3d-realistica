@@ -30,7 +30,6 @@ export class Controller {
   private queue: { plane: 'int' | 'est'; grams: number; angle: number }[] = []
   private posTarget: number | null = null
   private posVel = 0
-  private posWait = 0
   /** Piano che si sta posizionando, per l'indicatore del display. */
   posPlane: 'int' | 'est' | null = null
 
@@ -42,11 +41,31 @@ export class Controller {
   onWeights: () => void = () => {}
 
   get busy() { return this.stato !== 'pronto' && this.stato !== 'risultato' }
-  /** Cosa fa la mano dell'operatore durante il posizionamento: prende il peso dalla vaschetta o lo aggancia a ore 12. */
-  get mano(): { fase: 'presa' | 'applica'; piano: 'int' | 'est' } | null {
-    if (this.stato !== 'posiziona' || !this.posPlane) return null
-    const fermo = this.posTarget === null || (Math.abs(this.posTarget - this.b.angle) < 0.05 && Math.abs(this.posVel) < 0.3)
-    return { fase: fermo ? 'applica' : 'presa', piano: this.posPlane }
+  /**
+   * Il gesto in corso durante l'applicazione dei pesi, uno alla volta per ogni piano:
+   * tasto (l'operatore chiede la posizione) → ruota (la ruota va a ore 12) → presa (prende il peso
+   * dalla vaschetta) → porta (lo porta al cerchio) → applica (lo aggancia).
+   */
+  private gesto: 'tasto' | 'ruota' | 'presa' | 'porta' | 'applica' | null = null
+  private gT = 0
+  get mano(): { fase: 'tasto' | 'ruota' | 'presa' | 'porta' | 'applica'; piano: 'int' | 'est' } | null {
+    const q = this.gesto === 'applica' ? this.ultimo : this.queue[0]
+    if (this.stato !== 'posiziona' || !this.gesto || !q) return null
+    return { fase: this.gesto, piano: q.plane }
+  }
+  /** Il peso è nella mano dell'operatore (preso dalla vaschetta, non ancora agganciato). */
+  get inMano() { return this.stato === 'posiziona' && ((this.gesto === 'presa' && this.gT < 0.5) || this.gesto === 'porta') }
+  private ultimo: { plane: 'int' | 'est'; grams: number; angle: number } | null = null
+  private avvia(g: NonNullable<Controller['gesto']>) {
+    const q = g === 'applica' ? this.ultimo : this.queue[0]
+    const lato = q?.plane === 'int' ? 'interno' : 'esterno'
+    this.gesto = g
+    this.gT = { tasto: 1.3, ruota: 0, presa: 1.2, porta: 1.4, applica: 0.9 }[g]
+    if (g === 'tasto') this.messaggio = `Tasto di posizione: la ruota va a ore 12 per il peso ${lato}`
+    if (g === 'ruota') this.messaggio = `La ruota gira fino alla posizione del peso ${lato}`
+    if (g === 'presa') this.messaggio = `Prende dalla vaschetta il peso da ${q?.grams} g`
+    if (g === 'porta') this.messaggio = `Porta il peso da ${q?.grams} g sulla balconata ${lato === 'interno' ? 'interna' : 'esterna'}, a ore 12`
+    if (g === 'applica') this.messaggio = `Peso ${lato} da ${q?.grams} g agganciato`
   }
   get spinning() { return this.b.omega > 0.01 || this.b.motor !== 'off' }
 
@@ -112,21 +131,19 @@ export class Controller {
   }
 
   private nextWeight() {
-    const q = this.queue[0]
-    if (!q) {
+    if (!this.queue[0]) {
       this.stato = 'pronto'
       this.posPlane = null
       this.posTarget = null
+      this.gesto = null
+      this.ultimo = null
       this.result = null
       this.messaggio = 'Pesi applicati: rilancia per verificare'
       return
     }
     this.stato = 'posiziona'
-    this.posPlane = q.plane
-    // Il peso va a ore 12: la ruota deve girare finché il suo angolo non è in alto.
-    this.posTarget = this.b.angle + wrap(-q.angle - this.b.angle)
-    this.posWait = 0.9
-    this.messaggio = `Posizionamento ${q.plane === 'int' ? 'interno' : 'esterno'}: ${q.grams} g a ore 12`
+    this.posTarget = null
+    this.avvia('tasto')
   }
 
   /** Avanza la simulazione. Restituisce true se qualcosa si muove. */
@@ -169,31 +186,40 @@ export class Controller {
       for (let i = 0; i < n; i++) this.physicsStep(h)
     }
 
-    // posizionamento
-    if (this.stato === 'posiziona' && this.posTarget !== null) {
+    // applicazione dei pesi, un gesto alla volta
+    if (this.stato === 'posiziona' && this.gesto) {
       moving = true
-      const e = this.posTarget - this.b.angle
-      // molla smorzata criticamente
-      const k = 28
-      this.posVel += (k * e - 2 * Math.sqrt(k) * this.posVel) * dt
-      this.b.angle += this.posVel * dt
-      if (Math.abs(e) < 0.003 && Math.abs(this.posVel) < 0.02) {
-        this.b.angle = this.posTarget
-        this.posVel = 0
-        this.posWait -= dt
-        if (this.posWait <= 0) {
-          const q = this.queue.shift()!
-          this.b.weights.push({ plane: q.plane, grams: q.grams, angle: q.angle })
-          this.onWeights()
-          this.posWait = 0.7
-          this.posTarget = null
+      const q = this.queue[0]
+      if (this.gesto === 'ruota' && this.posTarget !== null) {
+        const e = this.posTarget - this.b.angle
+        // molla smorzata criticamente
+        const k = 28
+        this.posVel += (k * e - 2 * Math.sqrt(k) * this.posVel) * dt
+        this.b.angle += this.posVel * dt
+        if (Math.abs(e) < 0.003 && Math.abs(this.posVel) < 0.02) {
+          this.b.angle = this.posTarget
+          this.posVel = 0
+          this.avvia('presa')
+        }
+      } else if (this.gesto === 'tasto' && Math.abs(this.guard - GUARD_UP) > 0.05) {
+        // prima il carter deve essere tutto alzato: solo allora l'operatore si avvicina
+      } else {
+        this.gT -= dt
+        if (this.gT <= 0) {
+          if (this.gesto === 'tasto' && q) {
+            this.posPlane = q.plane
+            // Il peso va a ore 12: la ruota deve girare finché il suo angolo non è in alto.
+            this.posTarget = this.b.angle + wrap(-q.angle - this.b.angle)
+            this.avvia('ruota')
+          } else if (this.gesto === 'presa') this.avvia('porta')
+          else if (this.gesto === 'porta' && q) {
+            this.ultimo = this.queue.shift()!
+            this.b.weights.push({ plane: q.plane, grams: q.grams, angle: q.angle })
+            this.onWeights()
+            this.avvia('applica')
+          } else this.nextWeight()
         }
       }
-    } else if (this.stato === 'posiziona') {
-      // breve pausa dopo aver messo il peso, poi il piano successivo
-      moving = true
-      this.posWait -= dt
-      if (this.posWait <= 0) this.nextWeight()
     }
     return moving
   }

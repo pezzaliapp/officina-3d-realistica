@@ -22,6 +22,8 @@ export interface Posa {
   piede?: boolean
   /** La mano destra impugna un attrezzo: non lo lascia mai, anche se deve allungarsi al massimo. */
   tieni?: boolean
+  /** Oggetto che la mano destra porta con sé (un peso, un attrezzo piccolo): segue la mano. */
+  inMano?: THREE.Object3D
   /** Corpi che mani, braccia e busto non devono attraversare (la ruota, il pneumatico): cilindri nel mondo. */
   ostacoli?: Ostacolo[]
 }
@@ -262,6 +264,10 @@ export class Operatore {
       if (Math.abs(g - a.grip) > 1e-3) { a.grip += (g - a.grip) * k; moving = true }
       if (this.reach(a, S, a.at, snap ? 1 : Math.min(1, k * 0.8))) moving = true
     })
+    if (p.inMano && this.arms[0].at) {
+      const w = this.arms[0].at.clone().applyMatrix4(r.matrixWorld)
+      p.inMano.position.copy(p.inMano.parent ? p.inMano.parent.worldToLocal(w) : w)
+    }
     // la testa guarda dove lavorano le mani
     if (seen) {
       look.divideScalar(seen)
