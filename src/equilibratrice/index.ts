@@ -122,7 +122,9 @@ export function createBalancer(section: Section): Balancer {
         dx = model.maniglia.getWorldPosition(V(0, 0, 0))
         busto = 0.18
       }
-      return { x: 0.07, z: 0.58, ry: 0, dx, sx, busto }
+      // la ruota: mani, braccia e busto le girano attorno
+      const ostacoli = [{ c: V(cx, AXIS_Y, 0), asse: V(1, 0, 0), r: geo.tireR, h: geo.tireW / 2 }]
+      return { x: 0.07, z: 0.58, ry: 0, dx, sx, busto, ostacoli }
     },
     physicsText: TEXT,
     get busy() { return ctrl.busy },

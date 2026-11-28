@@ -843,24 +843,28 @@ export function createTireChanger(section: Section): TireChanger {
       const ruota = model.wheelPose.getWorldPosition(V(0, 0, 0))
       const R = geo.tireR
       let dx: THREE.Vector3 | null = null, sx: THREE.Vector3 | null = null, piede = false
+      // ruota e pneumatico: mani, braccia e busto li girano attorno
+      const asse = (o: THREE.Object3D) => V(1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())).normalize()
+      const ostacoli = [{ c: ruota, asse: asse(model.wheelPose), r: R, h: geo.tireW / 2 }]
+      if (st.tire.away > 0.01) ostacoli.push({ c: model.tireHolder.getWorldPosition(V(0, 0, 0)), asse: asse(model.tireHolder), r: R, h: geo.tireW / 2 })
       if (!st.onTT && st.fase === 'pronta') {
         // stallonatura: la destra tiene la ruota in piedi contro i tamponi
         dx = V(ruota.x + 0.06, ruota.y + R * 0.93, ruota.z + 0.04)
         // la sinistra la accompagna mentre la lama spinge
         if (job && st.bb.mode !== 'riposo') sx = V(ruota.x + 0.1, ruota.y + R * 0.6, ruota.z + R * 0.75)
-        return { ...fianco, dx, sx }
+        return { ...fianco, dx, sx, ostacoli }
       }
       if (!st.onTT) {
         // ruota in mano, tra i tamponi e il piatto
         if (job) { dx = V(ruota.x + 0.2, ruota.y + 0.05, ruota.z + R * 0.55); sx = V(ruota.x - 0.2, ruota.y + 0.05, ruota.z + R * 0.55) }
-        return { ...fronte, dx, sx }
+        return { ...fronte, dx, sx, ostacoli }
       }
       piede = st.pedal.some((v) => v > 0.05) || Math.abs(st.ttOmega) > 1e-3
       if (st.leverK > 0.01) {
         // la leva non si muove mai da sola: la destra la impugna dal piano fino a quando la riposa
         dx = model.lever.localToWorld(V(0, 0.44, 0))
         sx = V(-0.16, TT_Y + 0.14, TT_Z + R * 0.86)
-        return { ...fronte, dx, sx, piede, tieni: true }
+        return { ...fronte, dx, sx, piede, tieni: true, ostacoli }
       } else if (st.flow > 0) {
         dx = V(-0.37, 0.8, 0.33)
       } else if (st.tire.away > 0.01 && st.tire.away < 0.99) {
@@ -869,7 +873,7 @@ export function createTireChanger(section: Section): TireChanger {
       } else if (job) {
         dx = V(0.17, TT_Y + 0.13, TT_Z + R * 0.88); sx = V(-0.17, TT_Y + 0.13, TT_Z + R * 0.88)
       }
-      return { ...fronte, dx, sx, piede }
+      return { ...fronte, dx, sx, piede, ostacoli }
     },
     physicsText: TEXT,
     get busy() { return job !== null },

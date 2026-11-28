@@ -22,6 +22,32 @@ export interface Posa {
   piede?: boolean
   /** La mano destra impugna un attrezzo: non lo lascia mai, anche se deve allungarsi al massimo. */
   tieni?: boolean
+  /** Corpi che mani, braccia e busto non devono attraversare (la ruota, il pneumatico): cilindri nel mondo. */
+  ostacoli?: Ostacolo[]
+}
+
+/** Cilindro pieno: centro, asse (versore), raggio e mezza altezza lungo l'asse, m. */
+export interface Ostacolo { c: THREE.Vector3; asse: THREE.Vector3; r: number; h: number }
+
+/** Quanto un punto (con il suo raggio) entra nel cilindro, m; 0 se è fuori. */
+function dentro(o: Ostacolo, p: THREE.Vector3, raggio: number) {
+  const v = p.clone().sub(o.c)
+  const a = v.dot(o.asse)
+  const rad = v.addScaledVector(o.asse, -a).length()
+  const da = o.h + raggio - Math.abs(a), dr = o.r + raggio - rad
+  return da > 0 && dr > 0 ? Math.min(da, dr) : 0
+}
+
+/** Porta fuori dal cilindro un punto che ci sta dentro, per la via più corta. */
+function fuori(o: Ostacolo, p: THREE.Vector3, raggio: number) {
+  const v = p.clone().sub(o.c)
+  const a = v.dot(o.asse)
+  const radiale = v.clone().addScaledVector(o.asse, -a)
+  const rad = radiale.length()
+  const da = o.h + raggio - Math.abs(a), dr = o.r + raggio - rad
+  if (da <= 0 || dr <= 0) return p
+  if (da < dr) return p.clone().addScaledVector(o.asse, (a >= 0 ? 1 : -1) * da)
+  return p.clone().addScaledVector(rad > 1e-6 ? radiale.divideScalar(rad) : new THREE.Vector3(0, 1, 0), dr)
 }
 
 const X = new THREE.Vector3(1, 0, 0)
@@ -38,6 +64,8 @@ interface Arm {
   fingers: { bone: THREE.Bone; axis: THREE.Vector3; thumb: boolean }[]
   at: THREE.Vector3 | null
   grip: number
+  /** Angolo del gomito attorno alla linea spalla–mano (0 = in basso e in fuori). */
+  polo: number
 }
 interface Leg { side: number; hip: THREE.Bone; knee: THREE.Bone; foot: THREE.Bone; l: number }
 
@@ -101,7 +129,7 @@ export class Operatore {
       }
       this.arms.push({
         side, upper: B(`upperarm01.${s}`), lower: B(`lowerarm01.${s}`), wrist: B(`wrist.${s}`),
-        d1: el.clone().sub(sh).normalize(), d2: d2.clone().normalize(), l1: el.distanceTo(sh), l2: l2 + PALM, s0: sh.clone(), fingers, at: null, grip: 0,
+        d1: el.clone().sub(sh).normalize(), d2: d2.clone().normalize(), l1: el.distanceTo(sh), l2: l2 + PALM, s0: sh.clone(), fingers, at: null, grip: 0, polo: 0,
       })
       const hip = R(`upperleg01.${s}`), kn = R(`lowerleg01.${s}`)
       this.legs.push({ side, hip: B(`upperleg01.${s}`), knee: B(`lowerleg01.${s}`), foot: B(`foot.${s}`), l: hip.distanceTo(kn) })
@@ -147,7 +175,16 @@ export class Operatore {
     // i punti da raggiungere, nello spazio della figura (origine tra i piedi, sguardo verso −z)
     r.updateMatrixWorld(true)
     const inv = r.matrixWorld.clone().invert()
-    const goals = (walking ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => (g ? g.clone().applyMatrix4(inv) : null))
+    const qinv = r.getWorldQuaternion(new THREE.Quaternion()).invert()
+    const obst: Ostacolo[] = (p.ostacoli ?? []).map((o) => ({ c: o.c.clone().applyMatrix4(inv), asse: o.asse.clone().applyQuaternion(qinv).normalize(), r: o.r, h: o.h }))
+    this.obst = obst
+    // la mano si appoggia sulla superficie: un punto dentro un ostacolo viene portato fuori (palmo spesso 3,5 cm)
+    const goals = (walking ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => {
+      if (!g) return null
+      let q = g.clone().applyMatrix4(inv)
+      for (const o of obst) q = fuori(o, q, 0.035)
+      return q
+    })
     const L = this.legs[0].l
     const shoulder = (a: Arm, lean: number, crouch: number) => {
       const v = a.s0.clone().sub(this.pivot).applyAxisAngle(X, -lean).add(this.pivot)
@@ -157,10 +194,28 @@ export class Operatore {
     // quanto chinarsi e quanto piegare le ginocchia: il minimo che porta le mani a destinazione
     let leanT = p.busto ?? 0.05, crouchT = 0
     const ok = (lean: number, crouch: number) => goals.every((g, i) => !g || g.distanceTo(shoulder(this.arms[i], lean, crouch)) <= this.arms[i].l1 + this.arms[i].l2 - 0.015)
+    // tra le posture che arrivano si prende la prima in cui né il busto né le braccia attraversano un ostacolo;
+    // se nessuna è pulita, quella che entra di meno
+    const mid = this.arms[0].s0.clone().add(this.arms[1].s0).multiplyScalar(0.5)
+    const costo = (lean: number, crouch: number) => {
+      let c = 0
+      const top = mid.clone().sub(this.pivot).applyAxisAngle(X, -lean).add(this.pivot)
+      const drop = 2 * L * (1 - Math.cos(crouch))
+      for (const t of [0.25, 0.5, 0.75, 1]) {
+        const q = this.pivot.clone().lerp(top, t); q.y -= drop
+        for (const o of obst) c += dentro(o, q, 0.15)
+      }
+      goals.forEach((g, i) => { if (g) c += this.elbow(this.arms[i], shoulder(this.arms[i], lean, crouch), g).pen })
+      return c
+    }
+    let best = Infinity
+    const minLean = leanT
     search: {
-      for (const c of [0, 0.35, 0.6, 0.85]) for (const l of [leanT, 0.2, 0.35, 0.5, 0.65, 0.8]) {
-        if (l < leanT) continue
-        if (ok(l, c)) { leanT = l; crouchT = c; break search }
+      for (const c of [0, 0.3, 0.5]) for (const l of [minLean, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95]) {
+        if (l < minLean || !ok(l, c)) continue
+        const k2 = obst.length ? costo(l, c) : 0
+        if (k2 < best - 1e-4) { best = k2; leanT = l; crouchT = c }
+        if (k2 < 1e-4) break search
       }
       // non ci arriva comunque: resta dritto, il braccio fuori portata resterà giù
     }
@@ -194,13 +249,18 @@ export class Operatore {
       // un punto fuori portata non si insegue: il braccio resta giù
       if (goal && goal.distanceTo(S) > reach + 0.1 && !hold) want = rest
       if (!a.at || snap) a.at = want.clone()
-      if (a.at.distanceToSquared(want) > 1e-8) { a.at.lerp(want, hold && a.at.distanceTo(want) < 0.08 ? 1 : k); moving = true }
+      if (a.at.distanceToSquared(want) > 1e-8) {
+        a.at.lerp(want, hold && a.at.distanceTo(want) < 0.08 ? 1 : k)
+        // anche mentre si sposta la mano gira attorno agli ostacoli, non ci passa in mezzo
+        for (const o of obst) a.at.copy(fuori(o, a.at, 0.035))
+        moving = true
+      }
       const working = want !== rest
       if (working) { look.add(a.at); seen++ }
       // le dita si chiudono su quello che la mano tiene
-      const g = working ? (hold ? 1 : 0.55) : 0.18
+      const g = working ? (hold ? 1 : 0.28) : 0.18
       if (Math.abs(g - a.grip) > 1e-3) { a.grip += (g - a.grip) * k; moving = true }
-      this.reach(a, S, a.at)
+      if (this.reach(a, S, a.at, snap ? 1 : Math.min(1, k * 0.8))) moving = true
     })
     // la testa guarda dove lavorano le mani
     if (seen) {
@@ -213,30 +273,59 @@ export class Operatore {
     return moving
   }
 
-  /** Cinematica inversa a due segmenti nello spazio della figura: spalla S, presa in T, gomito in basso e in fuori. */
-  private reach(a: Arm, S: THREE.Vector3, T: THREE.Vector3) {
+  private obst: Ostacolo[] = []
+
+  /**
+   * Dove mettere il gomito: tra le posizioni possibili attorno alla linea spalla–mano si sceglie
+   * quella in cui braccio e avambraccio non attraversano gli ostacoli, la più vicina a quella naturale.
+   */
+  private elbow(a: Arm, S: THREE.Vector3, T: THREE.Vector3) {
     const d = T.clone().sub(S)
     const len = Math.min(Math.max(d.length(), 0.12), a.l1 + a.l2 - 0.004)
     d.normalize()
     const along = (a.l1 * a.l1 - a.l2 * a.l2 + len * len) / (2 * len)
     const off = Math.sqrt(Math.max(a.l1 * a.l1 - along * along, 0))
-    const pole = new THREE.Vector3(a.side * 0.55, -1, 0.4)
-    pole.addScaledVector(d, -pole.dot(d))
-    if (pole.lengthSq() < 1e-6) pole.set(a.side, 0, 0)
-    pole.normalize()
-    const E = S.clone().addScaledVector(d, along).addScaledVector(pole, off)
+    const u = new THREE.Vector3(a.side * 0.55, -1, 0.4)
+    u.addScaledVector(d, -u.dot(d))
+    if (u.lengthSq() < 1e-6) u.set(a.side, 0, 0)
+    u.normalize()
+    const v = new THREE.Vector3().crossVectors(d, u)
     const hand = S.clone().addScaledVector(d, len)
+    const mid = S.clone().addScaledVector(d, along)
+    const at = (phi: number) => mid.clone().addScaledVector(u, Math.cos(phi) * off).addScaledVector(v, Math.sin(phi) * off)
+    let bestPhi = 0, bestPen = Infinity
+    for (const phi of this.obst.length ? [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI] : [0]) {
+      const E = at(phi)
+      let pen = 0
+      for (const o of this.obst) {
+        for (const t of [0.35, 0.7, 1]) pen += dentro(o, S.clone().lerp(E, t), 0.05)
+        // l'ultimo tratto verso il polso conta fino a poco prima della mano, che sta già appoggiata
+        for (const t of [0.25, 0.5, 0.75]) pen += dentro(o, E.clone().lerp(hand, t), 0.04)
+      }
+      if (pen < bestPen - 1e-4) { bestPen = pen; bestPhi = phi }
+      if (pen < 1e-4) break
+    }
+    return { S, hand, at, phi: bestPhi, pen: bestPen }
+  }
+
+  /** Cinematica inversa a due segmenti nello spazio della figura: spalla S, presa in T. */
+  private reach(a: Arm, S: THREE.Vector3, T: THREE.Vector3, k = 1) {
+    const e = this.elbow(a, S, T)
+    // il gomito gira senza scatti verso la posizione scelta
+    a.polo += Math.atan2(Math.sin(e.phi - a.polo), Math.cos(e.phi - a.polo)) * k
+    const E = e.at(a.polo), hand = e.hand
     // le ossa a riposo non hanno rotazione: la rotazione nel mondo è la differenza dalla posa di riposo
     const figure = this.root.getWorldQuaternion(new THREE.Quaternion()).invert()
     const parent = figure.clone().multiply(a.upper.parent!.getWorldQuaternion(new THREE.Quaternion()))
     const q1 = new THREE.Quaternion().setFromUnitVectors(a.d1, E.clone().sub(S).normalize())
     a.upper.quaternion.copy(parent.invert().multiply(q1))
-    const q2 = new THREE.Quaternion().setFromUnitVectors(a.d2, hand.sub(E).normalize())
+    const q2 = new THREE.Quaternion().setFromUnitVectors(a.d2, hand.clone().sub(E).normalize())
     a.lower.quaternion.copy(q1.clone().invert().multiply(q2))
     for (const f of a.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, a.grip * (f.thumb ? 0.35 : 1.0))
     a.upper.updateMatrixWorld(true)
+    return Math.abs(e.phi - a.polo) > 1e-3
   }
 
   /** Dimentica dove erano le mani: alla prossima posa ci vanno di colpo (cambio macchina). */
-  reset() { for (const a of this.arms) a.at = null; this.lean = 0.05; this.crouch = 0; this.walk = 0; this.pedal = 0; this.placed = false }
+  reset() { for (const a of this.arms) { a.at = null; a.polo = 0 } this.lean = 0.05; this.crouch = 0; this.walk = 0; this.pedal = 0; this.placed = false }
 }
