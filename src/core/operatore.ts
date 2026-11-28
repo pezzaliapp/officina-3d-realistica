@@ -33,7 +33,40 @@ export interface Posa {
 }
 
 /** Cilindro pieno: centro, asse (versore), raggio e mezza altezza lungo l'asse, m. */
-export interface Ostacolo { c: THREE.Vector3; asse: THREE.Vector3; r: number; h: number }
+export interface Ostacolo {
+  c: THREE.Vector3; asse: THREE.Vector3; r: number; h: number
+  /** Anche i piedi gli stanno lontani: l'operatore non ci si mette sopra (bracci e mobile della macchina). */
+  corpo?: boolean
+  /** Vale solo per i piedi: mani e braccia possono lavorarci vicino. */
+  soloCorpo?: boolean
+}
+
+/**
+ * Ostacolo ricavato da un pezzo della macchina: il cilindro che lo avvolge, lungo il suo lato più lungo.
+ * L'ingombro si misura una volta sola, poi segue il pezzo quando si muove.
+ */
+const ingombri = new WeakMap<THREE.Object3D, { c: THREE.Vector3; asse: THREE.Vector3; r: number; h: number }>()
+export function ostacoloDa(o: THREE.Object3D, corpo = true): Ostacolo {
+  let b = ingombri.get(o)
+  if (!b) {
+    o.updateWorldMatrix(true, true)
+    const inv = o.matrixWorld.clone().invert()
+    const box = new THREE.Box3()
+    o.traverse((m) => {
+      const mesh = m as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.geometry.computeBoundingBox()
+      box.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld).applyMatrix4(inv))
+    })
+    const size = box.getSize(new THREE.Vector3()), dims = [size.x, size.y, size.z]
+    const k = dims.indexOf(Math.max(...dims))
+    const altri = dims.filter((_, i) => i !== k)
+    b = { c: box.getCenter(new THREE.Vector3()), asse: new THREE.Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0), r: Math.max(...altri) / 2, h: dims[k] / 2 }
+    ingombri.set(o, b)
+  }
+  o.updateWorldMatrix(true, false)
+  return { c: b.c.clone().applyMatrix4(o.matrixWorld), asse: b.asse.clone().transformDirection(o.matrixWorld), r: b.r, h: b.h, corpo }
+}
 
 /** Quanto un punto (con il suo raggio) entra nel cilindro, m; 0 se è fuori. */
 function dentro(o: Ostacolo, p: THREE.Vector3, raggio: number) {
@@ -158,9 +191,26 @@ export class Operatore {
     let moving = false
     // cammina verso il posto di lavoro
     const r = this.root
-    const ddx = p.x - r.position.x, ddz = p.z - r.position.z, dist = Math.hypot(ddx, ddz)
+    // il posto dove mettere i piedi non può stare sopra un braccio o dentro il mobile: lo si sposta di lato
+    let px = p.x, pz = p.z
+    for (let giro = 0; giro < 3; giro++) for (const o of p.ostacoli ?? []) {
+      if (!o.corpo) continue
+      const lo = o.c.y - Math.abs(o.asse.y) * o.h - o.r, hi = o.c.y + Math.abs(o.asse.y) * o.h + o.r
+      if (lo > 1.0 || hi < 0.05) continue
+      // punto dell'asse dell'ostacolo più vicino, in pianta
+      const ax = o.asse.x, az = o.asse.z, al = Math.hypot(ax, az)
+      let t = al > 1e-6 ? ((px - o.c.x) * ax + (pz - o.c.z) * az) / (al * al) : 0
+      t = Math.max(-o.h, Math.min(o.h, t))
+      const qx = o.c.x + ax * t, qz = o.c.z + az * t
+      const d = Math.hypot(px - qx, pz - qz), min = o.r + 0.24
+      if (d < min) {
+        const ux = d > 1e-4 ? (px - qx) / d : 0, uz = d > 1e-4 ? (pz - qz) / d : 1
+        px = qx + ux * min; pz = qz + uz * min
+      }
+    }
+    const ddx = px - r.position.x, ddz = pz - r.position.z, dist = Math.hypot(ddx, ddz)
     let walking = false
-    if (snap) { r.position.set(p.x, 0, p.z); r.rotation.y = p.ry }
+    if (snap) { r.position.set(px, 0, pz); r.rotation.y = p.ry }
     else {
       if (dist > 1e-3) {
         const s = Math.min(dist, (p.porta ? 1.6 : 1.1) * dt)
@@ -199,7 +249,7 @@ export class Operatore {
     r.updateMatrixWorld(true)
     const inv = r.matrixWorld.clone().invert()
     const qinv = r.getWorldQuaternion(new THREE.Quaternion()).invert()
-    const obst: Ostacolo[] = (p.ostacoli ?? []).map((o) => ({ c: o.c.clone().applyMatrix4(inv), asse: o.asse.clone().applyQuaternion(qinv).normalize(), r: o.r, h: o.h }))
+    const obst: Ostacolo[] = (p.ostacoli ?? []).filter((o) => !o.soloCorpo).map((o) => ({ c: o.c.clone().applyMatrix4(inv), asse: o.asse.clone().applyQuaternion(qinv).normalize(), r: o.r, h: o.h }))
     this.obst = obst
     // la mano si appoggia sulla superficie: un punto dentro un ostacolo viene portato fuori (palmo spesso 3,5 cm)
     const goals = (walking && !p.porta ? [null, null] : [p.dx ?? null, p.sx ?? null]).map((g) => {

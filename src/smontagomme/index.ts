@@ -5,6 +5,7 @@ import { InterferenceCheck, Hit } from '../core/interference'
 import { WHEELS, WheelSpec, wheelGeometry, tireHalfWidth } from '../core/wheel'
 import { num, setText } from '../ui'
 import { PARTS } from './parts'
+import { ostacoloDa, Ostacolo } from '../core/operatore'
 import { TireChangerModel, TT_Y, TT_Z, COL_P, HC, BB_P, BLADE, BLADE_Y, BLADE_HALF, PAD_X, BB_LEVER, BB_ANCHOR, HOLD, JAW_LIP, JAW_TOP, HelperTool, Press } from './model'
 import { SPEC, BAR, area, tireData, turntableTorque, jawForce, inflowRate, pressureRise, reduction } from './physics'
 
@@ -489,6 +490,18 @@ export function createTireChanger(section: Section): TireChanger {
     } else say('Primo fianco stallonato: STALLONA di nuovo per girare la ruota e fare l\'altro')
   }
 
+  /** Cosa tiene in mano l'operatore: prima di spostare ruota o pneumatico li afferra, alla fine li lascia. */
+  let presa: 'ruota' | 'gomma' | null = null
+  function* afferra(testo: string, cosa: 'ruota' | 'gomma' = 'ruota'): Co {
+    say(testo)
+    presa = cosa
+    yield* tween(1.5, () => {})
+  }
+  function* lascia(): Co {
+    yield* tween(0.5, () => {})
+    presa = null
+  }
+
   function* blocca(): Co {
     say('Griffe aperte, la ruota si sposta davanti, si alza e si sdraia sul piatto')
     press(1, true)
@@ -497,8 +510,12 @@ export function createTireChanger(section: Section): TireChanger {
     yield* tween(0.4, (k) => (st.jawR = lerp(j0, jawOpen(), k)))
     st.air.delete('griffe')
     press(1, false)
-    yield* travel(toTTPath({ pos: st.pose.pos.clone(), quat: st.pose.quat.clone() }), 3.6)
+    // la ruota non si muove da sola: l'operatore la afferra, la solleva, la sdraia sul piatto e la lascia
+    yield* afferra('L\'operatore afferra la ruota con due mani')
+    say('La solleva e la sdraia sul piatto')
+    yield* travel(toTTPath({ pos: st.pose.pos.clone(), quat: st.pose.quat.clone() }), 4.6)
     st.onTT = true
+    yield* lascia()
     if (useHelper) {
       say('Il cono di centraggio scende sul mozzo e tiene il cerchio contro il piatto')
       yield* moveTool('cono', target.cono(), 1.1)
@@ -556,7 +573,9 @@ export function createTireChanger(section: Section): TireChanger {
     say('L\'asta si sblocca e si alza, il pneumatico viene tolto')
     yield* hexTo(false)
     yield* tween(0.4, (k) => { st.bulge.upper = st.bulge.lower = 1 - k })
-    yield* tween(2.2, (k) => (st.tire.away = k))
+    yield* afferra('L\'operatore afferra il pneumatico', 'gomma')
+    yield* tween(3.0, (k) => (st.tire.away = k))
+    yield* lascia()
     st.fase = 'smontata'
     say('Pneumatico smontato: il cerchio è libero sul piatto')
   }
@@ -566,7 +585,9 @@ export function createTireChanger(section: Section): TireChanger {
     say('Il pneumatico torna sopra il cerchio')
     st.tire.u = u1
     st.tire.alpha = 0
-    yield* tween(2.2, (k) => (st.tire.away = 1 - k))
+    yield* afferra('L\'operatore riprende il pneumatico', 'gomma')
+    yield* tween(3.0, (k) => (st.tire.away = 1 - k))
+    yield* lascia()
     say('Il tallone inferiore si allarga dietro, sotto l\'utensile: l\'asta scende e si blocca')
     yield* tween(0.5, (k) => { st.bulge.upper = st.bulge.lower = k })
     yield* hexTo(true)
@@ -852,28 +873,39 @@ export function createTireChanger(section: Section): TireChanger {
         { c: ruota, asse: asse(model.wheelPose), r: R, h: geo.tireW / 2 },
         { c: V(COL_P.x, 1.1, COL_P.z), asse: V(0, 1, 0), r: 0.11, h: 1.1 },
         { c: V(HC.x, 1.0, HC.z), asse: V(0, 1, 0), r: 0.09, h: 1.0 },
-      ]
+        // braccio dello stallonatore e mobile: l'operatore non ci si mette sopra e non ci infila le braccia
+        { ...ostacoloDa(model.bb), soloCorpo: true },
+        { c: V(0, 0.41, -0.02), asse: V(0, 1, 0), r: 0.44, h: 0.41, corpo: true },
+      ] as Ostacolo[]
       if (st.tire.away > 0.01) ostacoli.push({ c: gomma, asse: asse(model.tireHolder), r: R, h: geo.tireW / 2 })
       // camminando gira attorno alla macchina, non ci passa in mezzo
       const zona = { x: 0.12, z: 0, r: 0.78 }
-      // Quello che si sposta lo porta l'operatore: la ruota tra tamponi e piatto, il pneumatico quando esce
-      // dal cerchio. Si mette dalla parte esterna, lo tiene con due mani e gli cammina insieme.
+      // Quello che si sposta lo porta l'operatore: prima lo afferra (la ruota è ancora ferma), poi lo sposta
+      // tenendolo sul battistrada con due mani, poi lo lascia. Le mani stanno sempre sulla gomma.
       const mossa = (o: THREE.Vector3, prev: THREE.Vector3) => { const m = o.distanceTo(prev) > 1e-4; prev.copy(o); return m }
       if (mossa(ruota, portaStato.ruota)) portaStato.t = 14
-      const gommaVia = st.tire.away > 0.01 && st.tire.away < 0.99
-      if (portaStato.t > 0 || gommaVia) {
+      const gommaVia = presa === 'gomma' || (st.tire.away > 0.01 && st.tire.away < 0.99)
+      if (presa || portaStato.t > 0 || gommaVia) {
         portaStato.t--
+        const pezzo = gommaVia ? model.tireHolder : model.wheelPose
         const o = gommaVia ? gomma : ruota
         const d = V(o.x - zona.x, 0, o.z - zona.z)
         const fuoriCentro = Math.min(1, d.length() / 0.4)
         if (d.lengthSq() < 1e-6) d.set(0, 0, 1)
         d.normalize().lerp(V(0, 0, 1), 1 - fuoriCentro).normalize()
-        const lato = V(d.z, 0, -d.x)
-        // ruota in piedi: le mani stanno in alto sul battistrada; sdraiata: sul bordo verso l'operatore
-        const giu = Math.abs(asse(gommaVia ? model.tireHolder : model.wheelPose).y)
-        const su = R * 0.78 * (1 - giu) + 0.03 * giu, verso = R * 0.2 * (1 - giu) + R * 0.75 * giu
-        dx = V(o.x, o.y + su, o.z).addScaledVector(lato, -0.2).addScaledVector(d, verso)
-        sx = V(o.x, o.y + su, o.z).addScaledVector(lato, 0.2).addScaledVector(d, verso)
+        // punti di presa sul battistrada: in alto ai due lati se la ruota è in piedi, sul bordo verso di sé se è sdraiata
+        const a = asse(pezzo)
+        const su = V(0, 1, 0).addScaledVector(a, -a.y)
+        const verso = d.clone().addScaledVector(a, -d.dot(a))
+        const n = su.multiplyScalar(su.length() > 0.3 ? 1 : 0).add(verso.multiplyScalar(su.length() > 0.3 ? 0.25 : 1)).normalize()
+        const lato = V(0, 0, 0).crossVectors(a, n).normalize()
+        const rr = R + 0.03, c40 = Math.cos(0.7), s40 = Math.sin(0.7)
+        const g1 = V(o.x, o.y, o.z).addScaledVector(n, rr * c40).addScaledVector(lato, rr * s40)
+        const g2 = V(o.x, o.y, o.z).addScaledVector(n, rr * c40).addScaledVector(lato, -rr * s40)
+        // la mano destra prende il punto alla sua destra
+        const destra = V(d.z, 0, -d.x)
+        const primo = g1.clone().sub(o).dot(destra) < g2.clone().sub(o).dot(destra)
+        dx = primo ? g1 : g2; sx = primo ? g2 : g1
         const dist = R + 0.3
         return { x: o.x + d.x * dist, z: o.z + d.z * dist, ry: Math.atan2(d.x, d.z), dx, sx, porta: true, ostacoli, zona }
       }
