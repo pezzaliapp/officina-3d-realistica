@@ -358,7 +358,8 @@ export function createEqMatch(section: Section, options?: EqMatchOptions): EqMat
     parts,
     order: o.order,
     view: o.view,
-    operatore: { x: 0.07, z: 0.6, ry: 0 },
+    // un passo indietro rispetto al carter, che scendendo arriva a 43 cm dall'asse
+    operatore: { x: 0.07, z: 0.86, ry: 0 },
     partView: o.partView,
     physicsText: o.physicsText,
     get busy() { return ctrl.busy },

@@ -124,7 +124,11 @@ export function createBalancer(section: Section): Balancer {
       }
       // la ruota: mani, braccia e busto le girano attorno
       const ostacoli = [{ c: V(cx, AXIS_Y, 0), asse: V(1, 0, 0), r: geo.tireR, h: geo.tireW / 2 }]
-      return { x: 0.07, z: 0.58, ry: 0, dx, sx, busto, ostacoli }
+      // Il carter, quando scende, arriva a 43 cm dall'asse verso l'operatore: finché non è tutto alzato
+      // l'operatore sta un passo indietro, e si avvicina alla ruota solo a carter aperto.
+      const aperto = ctrl.guardTarget !== 0 && Math.abs(ctrl.guard - ctrl.guardTarget) < 0.08
+      if (ctrl.guard > -1.0) ostacoli.push({ c: V(0.24, AXIS_Y, 0), asse: V(1, 0, 0), r: 0.42, h: 0.22 })
+      return { x: 0.07, z: aperto ? 0.58 : 0.86, ry: 0, dx, sx, busto, ostacoli }
     },
     physicsText: TEXT,
     get busy() { return ctrl.busy },
