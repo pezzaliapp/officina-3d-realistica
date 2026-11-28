@@ -89,6 +89,19 @@ function fuori(o: Ostacolo, p: THREE.Vector3, raggio: number) {
   return p.clone().addScaledVector(rad > 1e-6 ? radiale.divideScalar(rad) : new THREE.Vector3(0, 1, 0), dr)
 }
 
+/** La superficie dell'ostacolo più vicina a un punto: distanza (negativa se dentro) e normale verso fuori. */
+function superficie(o: Ostacolo, p: THREE.Vector3) {
+  const v = p.clone().sub(o.c)
+  const a = v.dot(o.asse)
+  const radiale = v.clone().addScaledVector(o.asse, -a)
+  const rad = radiale.length()
+  const da = Math.abs(a) - o.h, dr = rad - o.r
+  const nA = o.asse.clone().multiplyScalar(a >= 0 ? 1 : -1)
+  const nR = rad > 1e-6 ? radiale.divideScalar(rad) : new THREE.Vector3(0, 1, 0)
+  if (da > 0 && dr > 0) return { d: Math.hypot(da, dr), n: nA.multiplyScalar(da).addScaledVector(nR, dr).normalize() }
+  return da > dr ? { d: da, n: nA } : { d: dr, n: nR }
+}
+
 const X = new THREE.Vector3(1, 0, 0)
 /** Dal polso al centro della presa nel palmo, m. */
 const PALM = 0.085
@@ -105,6 +118,10 @@ interface Arm {
   grip: number
   /** Angolo del gomito attorno alla linea spalla–mano (0 = in basso e in fuori). */
   polo: number
+  /** Mano a riposo (spazio della figura): direzione polso–dita e verso in cui guarda il palmo. */
+  h0: THREE.Vector3; p0: THREE.Vector3
+  /** Rotazione del polso rispetto all'avambraccio. */
+  wq: THREE.Quaternion
 }
 interface Leg { side: number; hip: THREE.Bone; knee: THREE.Bone; foot: THREE.Bone; l: number }
 
@@ -128,6 +145,7 @@ export class Operatore {
   private walk = 0
   private pedal = 0
   private placed = false
+  private giro = 0
   private last: Posa | null = null
 
   constructor() {
@@ -166,7 +184,11 @@ export class Operatore {
         const dir = next ? next.clone().sub(R(`finger${f}-${j}.${s}`)) : R(`finger${f}-${j}.${s}`).clone().sub(R(`finger${f}-${j - 1}.${s}`))
         fingers.push({ bone, axis: new THREE.Vector3().crossVectors(across, dir.normalize()).normalize(), thumb: f === 1 })
       }
+      // la mano: dal polso alle nocche; il palmo guarda dalla parte verso cui si chiudono le dita
+      const h0 = R(`finger3-1.${s}`).clone().sub(wr).normalize()
+      const p0 = new THREE.Vector3().crossVectors(new THREE.Vector3().crossVectors(across, h0), h0).normalize()
       this.arms.push({
+        h0, p0, wq: new THREE.Quaternion(),
         side, upper: B(`upperarm01.${s}`), lower: B(`lowerarm01.${s}`), wrist: B(`wrist.${s}`),
         d1: el.clone().sub(sh).normalize(), d2: d2.clone().normalize(), l1: el.distanceTo(sh), l2: l2 + PALM, s0: sh.clone(), fingers, at: null, grip: 0, polo: 0,
       })
@@ -214,7 +236,7 @@ export class Operatore {
     else {
       if (dist > 1e-3) {
         const s = Math.min(dist, (p.porta ? 1.6 : 1.1) * dt)
-        let ux = ddx / dist, uz = ddz / dist
+        let ux = ddx / dist, uz = ddz / dist, aggira = false
         const zo = p.zona
         if (zo) {
           // se la linea retta verso il posto taglia l'ingombro della macchina, si cammina lungo il suo bordo
@@ -223,14 +245,18 @@ export class Operatore {
           const near = Math.hypot(cx - ux * t, cz - uz * t)
           const dc = Math.hypot(cx, cz)
           if (near < zo.r - 0.02 && dist > 0.15) {
-            const lato = cx * uz - cz * ux > 0 ? 1 : -1
-            // tangente al cerchio, dalla parte più corta, con una spinta in fuori se si è entrati
-            ux = (-cz / dc) * -lato; uz = (cx / dc) * -lato
+            // tangente al cerchio, dalla parte che avvicina al posto; il verso scelto si tiene finché si gira
+            // attorno (proprio dalla parte opposta i due versi si equivalgono e cambiarlo a ogni passo ferma tutto)
+            if (!this.giro) this.giro = cx * uz - cz * ux > 0 ? 1 : -1
+            const lato = this.giro
+            aggira = true
+            ux = (-cz / dc) * lato; uz = (cx / dc) * lato
             const fuoriK = Math.max(0, zo.r - dc) * 4
             ux -= (cx / dc) * fuoriK; uz -= (cz / dc) * fuoriK
             const n = Math.hypot(ux, uz); ux /= n; uz /= n
           }
         }
+        if (!aggira) this.giro = 0
         r.position.x += ux * s
         r.position.z += uz * s
         this.step += s * 5.5
@@ -392,7 +418,26 @@ export class Operatore {
 
   /** Cinematica inversa a due segmenti nello spazio della figura: spalla S, presa in T. */
   private reach(a: Arm, S: THREE.Vector3, T: THREE.Vector3, k = 1) {
-    const e = this.elbow(a, S, T)
+    let e = this.elbow(a, S, T)
+    // La mano che lavora su una superficie (il battistrada, il fianco della gomma) ci si appoggia di piatto:
+    // il polso si piega, le dita restano fuori. Senza questo l'avambraccio punta dentro e le dita lo seguono.
+    let n: THREE.Vector3 | null = null, dmin = 0.07
+    for (const o of this.obst) { const sup = superficie(o, T); if (sup.d < dmin) { dmin = sup.d; n = sup.n } }
+    let h: THREE.Vector3 | null = null
+    if (n) {
+      const f = e.hand.clone().sub(e.at(e.phi)).normalize()
+      const fn = f.dot(n)
+      if (fn < 0.25) {
+        // direzione delle dita: quella dell'avambraccio stesa sulla superficie, appena sollevata
+        h = f.clone().addScaledVector(n, -fn)
+        if (h.lengthSq() < 0.02) h.set(0, 1, 0).addScaledVector(n, -n.y)
+        h.normalize().addScaledVector(n, 0.12).normalize()
+        // il polso non si piega oltre il possibile
+        const ang = f.angleTo(h), max = 1.3
+        if (ang > max) h = f.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(f, h), max / ang))
+        e = this.elbow(a, S, T.clone().addScaledVector(h, -PALM).addScaledVector(f, PALM))
+      }
+    }
     // il gomito gira senza scatti verso la posizione scelta
     a.polo += Math.atan2(Math.sin(e.phi - a.polo), Math.cos(e.phi - a.polo)) * k
     const E = e.at(a.polo), hand = e.hand
@@ -403,11 +448,27 @@ export class Operatore {
     a.upper.quaternion.copy(parent.invert().multiply(q1))
     const q2 = new THREE.Quaternion().setFromUnitVectors(a.d2, hand.clone().sub(E).normalize())
     a.lower.quaternion.copy(q1.clone().invert().multiply(q2))
+    // polso: dita lungo h, palmo verso la superficie; lontano dalle superfici la mano segue l'avambraccio
+    const wt = new THREE.Quaternion()
+    if (h && n) {
+      const base = (x: THREE.Vector3, y: THREE.Vector3) => {
+        const yy = y.clone().addScaledVector(x, -y.dot(x)).normalize()
+        return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, yy, new THREE.Vector3().crossVectors(x, yy)))
+      }
+      const mondo = base(h, n.clone().negate()).multiply(base(a.h0, a.p0).invert())
+      wt.copy(q2.clone().invert().multiply(mondo))
+      // l'avambraccio non ruota all'infinito: oltre un certo angolo la mano si ferma
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(wt.w))), max = 1.7
+      if (ang > max) wt.copy(new THREE.Quaternion().slerp(wt, max / ang))
+    }
+    const prima = a.wq.angleTo(wt)
+    a.wq.slerp(wt, k)
+    a.wrist.quaternion.copy(a.wq)
     for (const f of a.fingers) f.bone.quaternion.setFromAxisAngle(f.axis, a.grip * (f.thumb ? 0.35 : 1.0))
     a.upper.updateMatrixWorld(true)
-    return Math.abs(e.phi - a.polo) > 1e-3
+    return Math.abs(e.phi - a.polo) > 1e-3 || prima > 1e-3
   }
 
   /** Dimentica dove erano le mani: alla prossima posa ci vanno di colpo (cambio macchina). */
-  reset() { for (const a of this.arms) { a.at = null; a.polo = 0 } this.lean = 0.05; this.crouch = 0; this.walk = 0; this.pedal = 0; this.placed = false }
+  reset() { for (const a of this.arms) { a.at = null; a.polo = 0; a.wq.identity() } this.lean = 0.05; this.crouch = 0; this.walk = 0; this.pedal = 0; this.placed = false }
 }

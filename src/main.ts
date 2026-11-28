@@ -24,9 +24,9 @@ const section = new Section()
 const operatore = new Operatore()
 scene.add(operatore.root)
 operatore.onReady = () => (dirty = true)
-/** L'operatore si toglie quando la macchina è smontata o sezionata: lì si guarda dentro. */
+/** L'operatore resta al suo posto anche con la macchina smontata o sezionata; si toglie solo dalla sua spunta. */
 function showOperator() {
-  operatore.root.visible = ui.operatore.checked && !!m?.operatore && explode < 0.02 && section.amount < 0.02
+  operatore.root.visible = ui.operatore.checked && !!m?.operatore
   dirty = true
 }
 
