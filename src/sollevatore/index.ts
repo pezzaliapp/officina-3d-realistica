@@ -1,4 +1,5 @@
 import { Section } from '../core/section'
+import { presenza } from '../core/operatore'
 import { Machine, IND } from '../core/machine'
 import { InterferenceCheck, Hit } from '../core/interference'
 import { num, setText } from '../ui'
@@ -202,13 +203,54 @@ export function createLift(section: Section): Lift {
     messaggio = 'L\'auto esce'
     return true
   }
+  // ---------- l'operatore attorno al ponte ----------
+
+  /** Posto al quadro comandi, sulla colonna di sinistra. */
+  const QUADRO = { x: -1.62, z: 0.74, ry: -0.3 }
+  /** Ordine in cui si sistemano i bracci: prima il lato del quadro, poi l'altro. */
+  const ORDINE = [1, 0, 2, 3]
+  const uomo = { x: QUADRO.x, z: QUADRO.z, ry: QUADRO.ry, via: [] as { x: number; z: number }[], braccio: -1, mano: false }
+  let turno = 0
+  /** Dove si mette per manovrare un braccio: fuori dall'auto, accanto alla colonna. */
+  const posto = (i: number) => ({ x: ARMS[i].s * 1.36, z: ARMS[i].kind === 'ant' ? -0.74 : 0.74 })
+  /** Strada tra due punti senza attraversare l'auto né le colonne: si gira davanti al muso o dietro la coda. */
+  function rotta(a: { x: number; z: number }, b: { x: number; z: number }) {
+    const via: { x: number; z: number }[] = []
+    let cur = { x: a.x, z: a.z }
+    const lato = (q: { x: number }) => (q.x < 0 ? -1 : 1)
+    const passa = (q: { x: number; z: number }) => { via.push(q); cur = q }
+    const c = pos(), zN = c - auto.a - auto.sbalzo - 0.7, zT = c - auto.a - auto.sbalzo + auto.lunghezza + 0.7
+    if (lato(a) !== lato(b)) {
+      const davanti = a.z + b.z < 0, ze = davanti ? zN : zT
+      if (cur.z < 0 !== davanti) passa({ x: lato(a) * 2.05, z: 0 })
+      passa({ x: lato(a) * 1.6, z: ze })
+      passa({ x: lato(b) * 1.6, z: ze })
+    }
+    if (cur.z < 0 !== b.z < 0) passa({ x: lato(b) * 2.05, z: 0 })
+    via.push({ x: b.x, z: b.z })
+    return via
+  }
+  /** Un passo lungo la strada; true quando è arrivato. Se l'operatore non è in scena non si aspetta. */
+  function cammina(dt: number) {
+    if (!presenza.attiva && uomo.via.length) { const q = uomo.via[uomo.via.length - 1]; uomo.x = q.x; uomo.z = q.z; uomo.via = [] }
+    let resto = 1.0 * dt
+    while (uomo.via.length && resto > 0) {
+      const q = uomo.via[0], dx = q.x - uomo.x, dz = q.z - uomo.z, d = Math.hypot(dx, dz)
+      if (d <= resto) { uomo.x = q.x; uomo.z = q.z; resto -= d; uomo.via.shift(); continue }
+      uomo.x += (dx / d) * resto; uomo.z += (dz / d) * resto
+      uomo.ry = Math.atan2(-dx, -dz)
+      resto = 0
+    }
+    return uomo.via.length === 0
+  }
+
   function bracci() {
     if (fase !== 'auto' || !giu() || !libera()) return false
     const t = armTargets()
     if (!t.ok) { messaggio = 'I bracci non arrivano ai punti di sollevamento: sposta l\'auto'; return false }
     targets = t.pose
     fase = 'bracci'
-    messaggio = 'Bracci sotto i punti di sollevamento, tamponi regolati in altezza'
+    messaggio = 'L\'operatore porta ogni braccio sotto il punto di sollevamento e regola il tampone'
     return true
   }
   function riponi() {
@@ -320,26 +362,37 @@ export function createLift(section: Section): Lift {
       }
     }
 
-    // bracci: prima girano, poi si sfilano, poi i tamponi salgono (in uscita al contrario)
+    // bracci: l'operatore li porta uno alla volta sotto i punti di sollevamento. Ognuno prima gira, poi si
+    // sfila, poi il tampone sale (in uscita al contrario); alla fine l'operatore torna al quadro.
     if ((fase === 'bracci' || fase === 'riponi') && targets) {
       moving = true
       const out = fase === 'bracci'
-      let done = true
-      arms.forEach((a, i) => {
-        const t = targets![i]
-        const turnDone = Math.abs(a.psi - t.psi) < 1e-6, extDone = Math.abs(a.ext - t.ext) < 1e-6
-        if (out) {
-          if (!turnDone) a.psi = approach(a.psi, t.psi, PSI_V * dt)
-          else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
-          else { a.p = t.p ?? 0; a.e = approach(a.e, t.e, PAD_V * dt) }
-        } else {
-          if (a.e < 1e-6) a.p = 0
-          if (Math.abs(a.e - t.e) > 1e-6) a.e = approach(a.e, t.e, PAD_V * dt)
-          else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
-          else a.psi = approach(a.psi, t.psi, PSI_V * dt)
+      const fatto = (i: number) => Math.abs(arms[i].psi - targets![i].psi) < 1e-6 && Math.abs(arms[i].ext - targets![i].ext) < 1e-6 && Math.abs(arms[i].e - targets![i].e) < 1e-6
+      while (turno < 4 && fatto(ORDINE[turno])) { turno++; uomo.braccio = -1; uomo.mano = false }
+      let done = false
+      if (turno < 4) {
+        const i = ORDINE[turno], a = arms[i], t = targets[i]
+        if (uomo.braccio !== i) { uomo.braccio = i; uomo.mano = false; uomo.via = rotta(uomo, posto(i)) }
+        if (cammina(dt)) {
+          const pr = model.presaBraccio(i)
+          uomo.ry = Math.atan2(uomo.x - pr.x, uomo.z - pr.z)
+          uomo.mano = true
+          const turnDone = Math.abs(a.psi - t.psi) < 1e-6, extDone = Math.abs(a.ext - t.ext) < 1e-6
+          if (out) {
+            if (!turnDone) a.psi = approach(a.psi, t.psi, PSI_V * dt)
+            else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
+            else { a.p = t.p ?? 0; a.e = approach(a.e, t.e, PAD_V * dt) }
+          } else {
+            if (a.e < 1e-6) a.p = 0
+            if (Math.abs(a.e - t.e) > 1e-6) a.e = approach(a.e, t.e, PAD_V * dt)
+            else if (!extDone) a.ext = approach(a.ext, t.ext, EXT_V * dt)
+            else a.psi = approach(a.psi, t.psi, PSI_V * dt)
+          }
         }
-        if (Math.abs(a.psi - t.psi) > 1e-6 || Math.abs(a.ext - t.ext) > 1e-6 || Math.abs(a.e - t.e) > 1e-6) done = false
-      })
+      } else {
+        if (uomo.braccio !== -2) { uomo.braccio = -2; uomo.mano = false; uomo.via = rotta(uomo, QUADRO) }
+        if (cammina(dt)) { uomo.ry = QUADRO.ry; uomo.braccio = -1; turno = 0; done = true }
+      }
       if (done) {
         targets = null
         if (out) { fase = 'pronto'; messaggio = 'Pronto: tieni premuto SALITA' }
@@ -469,8 +522,11 @@ export function createLift(section: Section): Lift {
     view: { target: [0, 1.75, 0], halfWidth: 3.2, dir: [-1, 0.5, 0.7] },
     // L'operatore sta al quadro: la mano va sul pulsante che in quel momento comanda il ponte.
     operatore: () => {
+      // mentre sistema un braccio lo tiene per il tubo esterno e lo accompagna
+      if (uomo.braccio >= 0 && uomo.mano) return { x: uomo.x, z: uomo.z, ry: uomo.ry, dx: model.presaBraccio(uomo.braccio), tieni: true, accosciato: true }
+      if (uomo.braccio !== -1) return { x: uomo.x, z: uomo.z, ry: uomo.ry }
       const k = emergenza ? 'stop' : moto === 'salita' ? 'su' : moto === 'discesa' ? 'giu' : null
-      return { x: -1.62, z: 0.74, ry: -0.3, dx: k ? model.puntoComando(k) : null, busto: k ? 0.12 : 0.04 }
+      return { x: QUADRO.x, z: QUADRO.z, ry: QUADRO.ry, dx: k ? model.puntoComando(k) : null, busto: k ? 0.12 : 0.04 }
     },
     stage: { maxDistance: 16, fog: [10, 22] },
     physicsText: TEXT,

@@ -320,6 +320,11 @@ export class LiftModel extends MachineModel {
     return this.buttons[k].getWorldPosition(new THREE.Vector3())
   }
 
+  /** Punto del tubo esterno di un braccio dove l'operatore lo prende per girarlo (mondo). */
+  presaBraccio(i: number) {
+    return this.arms[i].pivot.localToWorld(new THREE.Vector3(0.36, ARM_Y1 + 0.035, 0))
+  }
+
   // ---------- bracci ----------
 
   private arm(i: number) {
@@ -395,25 +400,97 @@ export class LiftModel extends MachineModel {
     const P = profilo(c)
     const yb = cintura(c)
     const W = c.larghezza
-    const ext = (pts: [number, number][], w: number, m: THREE.Material) => {
-      const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)))
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: w - 0.04, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelOffset: -0.02, bevelSegments: 2, curveSegments: 12 })
-      geo.rotateY(Math.PI / 2).translate(-(w - 0.04) / 2, 0, 0)
-      const mesh = new THREE.Mesh(geo, m)
+    // Carrozzeria a sezioni: lungo l'auto la sagoma laterale dà il fondo (con i passaruota) e il profilo alto,
+    // la pianta si stringe verso muso e coda, la cabina si stringe verso il tetto. Nessun modello esterno.
+    const PL = passaruota(P, c)
+    const zs = P.map((q) => q[0]), zF = Math.min(...zs), zR = Math.max(...zs), H = c.altezza
+    const taglio = (Q: [number, number][], z: number) => {
+      let lo = Infinity, hi = -Infinity
+      for (let i = 0; i < Q.length; i++) {
+        const [z0, y0] = Q[i], [z1, y1] = Q[(i + 1) % Q.length]
+        if ((z0 <= z) === (z1 <= z)) continue
+        const y = y0 + ((y1 - y0) * (z - z0)) / (z1 - z0)
+        lo = Math.min(lo, y); hi = Math.max(hi, y)
+      }
+      return [lo, hi]
+    }
+    const N = 150
+    const staz = Array.from({ length: N + 1 }, (_, i) => zF + 0.004 + ((zR - zF - 0.008) * i) / N)
+    const furgone = c.id === 'furgone'
+    const semi = (z: number) => {
+      const d = Math.min(z - zF, zR - z), t = Math.max(0, 1 - d / (furgone ? 0.35 : 0.7))
+      return (W / 2) * (1 - (furgone ? 0.07 : 0.15) * t * t)
+    }
+    const loft = (anelli: [number, number, number][][], gruppo: (i: number, k: number) => number, mats: THREE.Material[], tappi: boolean) => {
+      const n = anelli[0].length, pos: number[] = [], per: number[][] = mats.map(() => [])
+      for (const r of anelli) for (const v of r) pos.push(v[0], v[1], v[2])
+      for (let i = 0; i < anelli.length - 1; i++) for (let k = 0; k < n; k++) {
+        const k1 = (k + 1) % n, a0 = i * n + k, a1 = i * n + k1, b0 = a0 + n, b1 = a1 + n
+        per[gruppo(i, k)].push(a0, b0, a1, a1, b0, b1)
+      }
+      if (tappi) for (const [i, giro] of [[0, 1], [anelli.length - 1, 0]] as const) {
+        for (let k = 1; k < n - 1; k++) per[0].push(i * n, i * n + (giro ? k : k + 1), i * n + (giro ? k + 1 : k))
+      }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      const idx: number[] = []
+      per.forEach((q, m) => { geo.addGroup(idx.length, q.length, m); idx.push(...q) })
+      geo.setIndex(idx)
+      geo.computeVertexNormals()
+      const mesh = new THREE.Mesh(geo, mats)
       g.add(mesh)
       return mesh
     }
-    // carrozzeria fino alla linea di cintura, con i passaruota; sopra, la cabina vetrata e il tetto
-    // le tre fasce non si toccano sulle stesse quote: niente facce sovrapposte che sfarfallano
-    ext(passaruota(clip(P, yb, false), c), W, paint)
-    const fascia = clip(clip(P, yb + 0.003, true), c.altezza - 0.053, false)
-    if (c.id === 'furgone') {
-      // furgone: vetri solo in cabina, dietro la fiancata è lamiera
-      const zc = -c.a - c.sbalzo + 1.6
-      ext(clip(fascia, zc, false, 0), W - 0.1, glass)
-      ext(clip(fascia, zc + 0.003, true, 0), W, paint)
-    } else ext(fascia, W - 0.1, glass)
-    ext(clip(P, c.altezza - 0.05, true), W - 0.08, paint)
+    // scocca: dal fondo alla linea di cintura (o al cofano, dove è più basso)
+    const scocca = staz.map((z): [number, number, number][] => {
+      const [lo, hi] = taglio(PL, z)
+      const w = semi(z), yT = Math.max(Math.min(hi, yb), lo + 0.03), yL = Math.min(lo, yT - 0.03)
+      const sm = Math.min(0.08, (yT - yL) * 0.4), cr = hi < yb ? 0.025 : 0
+      return [[-(w - 0.05), yL, z], [-w, yL + sm, z], [-w, yT - sm, z], [-(w - 0.07), yT, z], [0, yT + cr, z], [w - 0.07, yT, z], [w, yT - sm, z], [w, yL + sm, z], [w - 0.05, yL, z]]
+    })
+    loft(scocca, () => 0, [paint], true)
+    // cabina: fianchi vetrati tra i montanti, parabrezza e lunotto nei tratti inclinati, tetto in lamiera
+    const cab = staz.filter((z) => taglio(P, z)[1] > yb + 0.03)
+    const zc0 = cab[0], zc1 = cab[cab.length - 1], zCab = zF + 1.6
+    const tetto = (z: number) => taglio(P, z)[1]
+    const anelliCab = cab.map((z): [number, number, number][] => {
+      const yT = tetto(z), w = semi(z) - 0.03, k = Math.min(1, (yT - yb) / (H - yb))
+      return [[-w, yb, z], [-(w - 0.11 * k), yT - 0.05 * k, z], [-(w - 0.2 * k), yT, z], [0, yT + 0.015 * k, z], [w - 0.2 * k, yT, z], [w - 0.11 * k, yT - 0.05 * k, z], [w, yb, z]]
+    })
+    // montanti: all'inizio e alla fine della parte alta, e uno a metà
+    const alto = cab.filter((z) => tetto(z) > H - 0.07)
+    const zA = alto[0], zD = alto[alto.length - 1]
+    const montante = (z: number) => Math.abs(z - zA) < 0.05 || Math.abs(z - zD) < 0.07 || Math.abs(z - (zA + (zD - zA) * (furgone ? 0.36 : 0.5))) < 0.045
+    loft(anelliCab, (i, k) => {
+      const z = (cab[i] + cab[i + 1]) / 2, inclinato = tetto(z) < H - 0.07
+      if (k === 6) return 0 // sotto: chiuso dalla scocca
+      if (k === 0 || k === 5) {
+        // fianchi: vetro, tranne i montanti e, sul furgone, tutto il vano di carico
+        if (tetto(z) - yb < 0.1 || montante(z) || (furgone && z > zCab)) return 0
+        return 1
+      }
+      if (k === 1 || k === 4) return 0
+      return inclinato && !(furgone && z > zCab) ? 1 : 0
+    }, [paint, glass], true)
+    void zc0; void zc1
+    // particolari senza marchio: fari, luci posteriori, fascioni, specchi, vani ruota
+    const buio = own({ c: 0x15171a, m: 0.2, r: 0.7, h: 0 })
+    const faro = own({ c: 0xf2f4f6, m: 0.1, r: 0.15, h: 0 }, { emissive: 0x555a60 })
+    const stop = own({ c: 0xb01a1a, m: 0.1, r: 0.25, h: 0 }, { emissive: 0x3a0505 })
+    const pezzo = (geo: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(geo, m); g.add(mesh); return mesh }
+    const yFaro = Math.min(taglio(P, zF + 0.12)[1] - 0.09, yb - 0.1), wN = semi(zF + 0.1), wT = semi(zR - 0.1)
+    for (const sx of [-1, 1]) {
+      pezzo(new RoundedBoxGeometry(0.34, 0.1, 0.12, 2, 0.03).translate(sx * (wN - 0.24), yFaro, zF + 0.075), faro)
+      pezzo(new RoundedBoxGeometry(furgone ? 0.1 : 0.3, furgone ? 0.34 : 0.1, 0.1, 2, 0.03).translate(sx * (wT - (furgone ? 0.07 : 0.22)), furgone ? yb - 0.12 : yb - 0.14, zR - 0.045), stop)
+      // specchi alla base del montante anteriore
+      pezzo(new RoundedBoxGeometry(0.16, 0.1, 0.07, 2, 0.02).translate(sx * (semi(zA) + 0.07), yb + 0.07, zA + 0.02), paint)
+    }
+    // calandra e fascioni
+    pezzo(new RoundedBoxGeometry(wN * 1.0, 0.11, 0.06, 2, 0.02).translate(0, c.sottoscocca + 0.2, zF + 0.035), buio)
+    pezzo(new RoundedBoxGeometry(wT * 1.5, 0.1, 0.05, 2, 0.02).translate(0, c.sottoscocca + 0.18, zR - 0.02), buio)
+    // vani ruota: senza, sopra la gomma si vedrebbe attraverso l'auto
+    const rA = c.ruotaR + 0.035
+    for (const za of [-c.a, c.passo - c.a]) pezzo(box(c.carreggiata - c.ruotaL - 0.06, rA + c.ruotaR - c.sottoscocca - 0.01, rA * 2 + 0.06, 0, (c.sottoscocca + c.ruotaR + rA) / 2 + 0.005, za), buio)
     // ruote
     for (const sx of [-1, 1]) for (const za of [-c.a, c.passo - c.a]) {
       const wg = new THREE.Group()
@@ -628,21 +705,6 @@ function profilo(c: Auto): [number, number][] {
     [zD, coda + 0.01], [zT1, H - 0.02], [zT1 - 0.15, H], [zW1 + 0.1, H], [zW1, H - 0.03], [zW0, yb + 0.02],
     [zF + 0.25, cofano], [zF + 0.03, cofano - 0.06], [zF, y0 + 0.3], [zF + 0.03, y0 + 0.12],
   ]
-}
-
-/** Parte del poligono sopra (above) o sotto la quota y; con k = 0 il taglio è lungo z (Sutherland–Hodgman). */
-function clip(P: [number, number][], y: number, above: boolean, k: 0 | 1 = 1): [number, number][] {
-  const inside = (p: [number, number]) => (above ? p[k] >= y : p[k] <= y)
-  const out: [number, number][] = []
-  for (let i = 0; i < P.length; i++) {
-    const a = P[i], b = P[(i + 1) % P.length]
-    if (inside(a)) out.push(a)
-    if (inside(a) !== inside(b)) {
-      const t = (y - a[k]) / (b[k] - a[k])
-      out.push(k ? [a[0] + (b[0] - a[0]) * t, y] : [y, a[1] + (b[1] - a[1]) * t])
-    }
-  }
-  return out
 }
 
 /** Aggiunge i passaruota al bordo inferiore della carrozzeria. */

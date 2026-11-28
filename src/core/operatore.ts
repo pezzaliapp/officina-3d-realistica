@@ -24,6 +24,8 @@ export interface Posa {
   tieni?: boolean
   /** Porta qualcosa con due mani (la ruota, il pneumatico): non lo lascia e gli cammina dietro più svelto. */
   porta?: boolean
+  /** Lavoro a terra: si accoscia sui talloni invece di piegare solo la schiena. */
+  accosciato?: boolean
   /** Ingombro a terra della macchina: camminando ci gira attorno, non ci passa in mezzo. */
   zona?: { x: number; z: number; r: number }
   /** Oggetto che la mano destra porta con sé (un peso, un attrezzo piccolo): segue la mano. */
@@ -101,6 +103,9 @@ function superficie(o: Ostacolo, p: THREE.Vector3) {
   if (da > 0 && dr > 0) return { d: Math.hypot(da, dr), n: nA.multiplyScalar(da).addScaledVector(nR, dr).normalize() }
   return da > dr ? { d: da, n: nA } : { d: dr, n: nR }
 }
+
+/** L'operatore è in scena: le macchine che lo fanno camminare lo aspettano solo se si vede. */
+export const presenza = { attiva: true }
 
 const X = new THREE.Vector3(1, 0, 0)
 /** Dal polso al centro della presa nel palmo, m. */
@@ -313,7 +318,7 @@ export class Operatore {
     let best = Infinity
     const minLean = leanT
     search: {
-      for (const c of [0, 0.3, 0.5]) for (const l of [minLean, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95]) {
+      for (const c of p.accosciato ? [0.95, 1.15] : [0, 0.3, 0.5]) for (const l of [minLean, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95]) {
         if (l < minLean || !ok(l, c)) continue
         const k2 = obst.length ? costo(l, c) : 0
         if (k2 < best - 1e-4) { best = k2; leanT = l; crouchT = c }

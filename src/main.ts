@@ -10,7 +10,7 @@ import { createSmontMatch } from './smontmatch'
 import { createLift } from './sollevatore'
 import { ui, setupTabs, esc, setText } from './ui'
 import { nav } from './core/nav'
-import { Operatore } from './core/operatore'
+import { Operatore, presenza } from './core/operatore'
 import { leggiMacchina, ErroreFormato } from './privata/format'
 import { createPrivateMachine } from './privata'
 import * as archivio from './privata/store'
@@ -27,6 +27,7 @@ operatore.onReady = () => (dirty = true)
 /** L'operatore resta al suo posto anche con la macchina smontata o sezionata; si toglie solo dalla sua spunta. */
 function showOperator() {
   operatore.root.visible = ui.operatore.checked && !!m?.operatore
+  presenza.attiva = operatore.root.visible
   dirty = true
 }
 
