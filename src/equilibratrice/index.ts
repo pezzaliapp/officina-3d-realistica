@@ -28,6 +28,7 @@ const PANE = `
     <label class="campo">Ruota <select data-id="ruota"></select></label>
     <button data-id="nuova">Nuova ruota</button>
   </div>
+  <div class="riga"><button data-id="tasta">Rileva con il tastatore</button></div>
   <div class="riga"><button data-id="carter">Alza / abbassa carter</button></div>
   <canvas data-id="scope" class="scope" aria-label="Segnali dei sensori A e B"></canvas>
   <p class="legenda"><i class="a"></i> sensore A <i class="b"></i> sensore B · forza orizzontale (N)</p>`
@@ -59,6 +60,7 @@ export interface Balancer extends Machine {
 
 /** Risposte date alla verifica, finché la pagina resta aperta. */
 const risposteVerifica: (number | null)[] = LEZIONI.equilibratrice.domande.map(() => null)
+
 
 export function createBalancer(section: Section): Balancer {
   const lcd = new ConsoleDisplay()
@@ -140,6 +142,10 @@ export function createBalancer(section: Section): Balancer {
     },
     physicsText: TEXT,
     get busy() { return ctrl.busy },
+    // mentre il tastatore lavora la vista si avvicina e la ruota diventa trasparente: altrimenti resterebbe nascosto
+    cameraView() {
+      return ctrl.stato === 'rilievo' ? { target: [xInnerOf() - 0.05, AXIS_Y - 0.1, 0], halfWidth: 0.44, dir: [0.25, 0.15, 1] } : null
+    },
 
     test: {
       setWheel,
@@ -171,16 +177,18 @@ export function createBalancer(section: Section): Balancer {
       el.misura.addEventListener('click', () => ctrl.measure())
       el.pesi.addEventListener('click', () => ctrl.applyWeights())
       el.nuova.addEventListener('click', () => ctrl.newWheel())
+      el.tasta.addEventListener('click', () => ctrl.rileva())
       el.carter.addEventListener('click', () => ctrl.toggleGuard())
       requestAnimationFrame(() => drawScope(el.scope as HTMLCanvasElement, ctrl.scopeA, ctrl.scopeB, ctrl.scopeHead))
     },
 
     update(dt, now, flows) {
-      const moving = ctrl.update(dt)
+      let moving = ctrl.update(dt)
       const b = ctrl.b
       model.rotor.rotation.x = b.angle
       model.guard.rotation.x = ctrl.guard
       model.calSlide.position.x = ctrl.cal
+      if (model.trasparenza(ctrl.stato === 'rilievo')) moving = true
 
       // cinghia: la trama scorre alla velocità periferica della puleggia
       model.beltMap.offset.x -= ((b.omega * 0.078 * dt) / beltLen) * model.beltMap.repeat.x
@@ -233,6 +241,7 @@ export function createBalancer(section: Section): Balancer {
         setText(misura, apart ? 'Rimonta per misurare' : '▶ Avvia misura')
         ;(el.pesi as HTMLButtonElement).disabled = ctrl.stato !== 'risultato' || !ctrl.result || (ctrl.result.int.shown === 0 && ctrl.result.est.shown === 0)
         ;(el.nuova as HTMLButtonElement).disabled = ctrl.busy
+        ;(el.tasta as HTMLButtonElement).disabled = ctrl.busy
         ;(el.ruota as HTMLSelectElement).disabled = ctrl.busy
       }
       return { status: ds.status, detail: `${Math.round(ds.rpm)} giri/min` }

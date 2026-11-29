@@ -431,6 +431,9 @@ export class BalancerModel extends MachineModel {
     this.calStem = this.mesh(this.calSlide, new THREE.CylinderGeometry(0.005, 0.004, 1, 12).translate(0.03, -0.5, 0), LOOK.steel)
     this.calStem.position.y = 0.62
     this.calTip = this.mesh(this.calSlide, new THREE.SphereGeometry(0.009, 14, 10).translate(0.03, 0, 0), LOOK.accent)
+    // impugnatura vicino al puntale e tacche della scala lungo l'asta: è il pezzo che l'operatore tira a mano
+    this.mesh(this.calSlide, cylX(0.014, -0.05, 0.012, 20).translate(0, 0.62, 0), LOOK.accent)
+    for (let i = 0; i < 12; i++) this.mesh(this.calSlide, cylX(0.0088, -0.085 - i * 0.02, -0.0835 - i * 0.02, 14).translate(0, 0.62, 0), LOOK.chip)
     this.mesh(g, box(0.05, 0.03, 0.03, -0.36, 0.62, 0), LOOK.chip)
     this.mesh(g, tubeX(0.0085, 0.013, -0.3, -0.02).translate(0, 0.62, 0), LOOK.dark)
     // due potenziometri: uno per la distanza (scorrimento dell'asta), uno per il diametro (rotazione)
@@ -507,6 +510,17 @@ export class BalancerModel extends MachineModel {
   isWheelOrMarker(o: THREE.Object3D) {
     return o === this.rimG || o === this.tireG || o === this.weightG || !!o.userData.noPick || o.type === 'ArrowHelper'
   }
+
+  /** Ruota in trasparenza: serve a vedere il tastatore, che lavora dietro il cerchio. */
+  trasparenza(on: boolean) {
+    if (on === this.velata) return false
+    this.velata = on
+    for (const id of ['pneumatico', 'cerchio']) for (const m of this.parts.get(id)?.mats ?? []) {
+      m.transparent = on; m.opacity = on ? 0.22 : 1; m.depthWrite = !on; m.needsUpdate = true
+    }
+    return true
+  }
+  private velata = false
 
   /** Ricostruisce cerchio e pneumatico per la misura scelta. */
   buildWheel(spec: WheelSpec) {

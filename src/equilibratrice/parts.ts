@@ -113,8 +113,8 @@ export const PARTS: Record<string, PartInfo> = {
     data: [{ k: 'Trasformatore', v: '80 VA', indicativo: true }],
   },
   calibro: {
-    name: 'Calibro distanza e diametro',
-    text: 'Asta estraibile che si appoggia al bordo interno del cerchio. Due potenziometri la leggono: uno misura di quanto è uscita (distanza "a" dalla macchina), l\'altro di quanto è ruotata (diametro). Insieme alla larghezza "b" servono a calcolare la posizione dei due piani di correzione.',
+    name: 'Tastatore (calibro distanza e diametro)',
+    text: 'Asta estraibile con impugnatura rossa e scala graduata: esce dal fianco della macchina, sotto l\'albero, e si appoggia al bordo interno del cerchio. Nella vista normale resta nascosto dietro la ruota: per vederlo premi «Rileva con il tastatore» oppure nascondi pneumatico e cerchio dalla scheda Parti. Due potenziometri la leggono: uno misura di quanto è uscita (distanza "a" dalla macchina), l\'altro di quanto è ruotata (diametro). Insieme alla larghezza "b" servono a calcolare la posizione dei due piani di correzione.',
   },
   pedale: {
     name: 'Pedale del freno',

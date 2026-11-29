@@ -88,11 +88,18 @@ export class Controller {
     return true
   }
 
+  /** Il tastatore esce, tocca il bordo interno del cerchio, viene letto e rientra. */
+  rileva() {
+    if (this.busy) return false
+    this.rilievo()
+    return true
+  }
+
   private rilievo() {
     this.stato = 'rilievo'
-    this.messaggio = 'Il calibro rileva distanza e diametro'
+    this.messaggio = 'Il tastatore esce e tocca il bordo interno del cerchio: la macchina legge distanza e diametro'
     this.calTarget = this.b.xInner + 0.008 - 0.03
-    this.calHold = 0.6
+    this.calHold = 1.8
   }
 
   measure() {
@@ -167,7 +174,7 @@ export class Controller {
     if (this.stato === 'rilievo') {
       moving = true
       const d = this.calTarget - this.cal
-      if (Math.abs(d) > 1e-4) this.cal += Math.sign(d) * Math.min(Math.abs(d), dt * 0.35)
+      if (Math.abs(d) > 1e-4) this.cal += Math.sign(d) * Math.min(Math.abs(d), dt * 0.12)
       else if (this.calTarget > 0) {
         this.calHold -= dt
         if (this.calHold <= 0) this.calTarget = 0
