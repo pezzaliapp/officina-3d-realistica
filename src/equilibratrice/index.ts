@@ -1,3 +1,4 @@
+import { montaLezione, LEZIONI } from '../core/verifica'
 import * as THREE from 'three'
 import { Section } from '../core/section'
 import { Machine, IND } from '../core/machine'
@@ -55,6 +56,9 @@ export interface Balancer extends Machine {
     probeCaliper(dy: number): Hit[]
   }
 }
+
+/** Risposte date alla verifica, finché la pagina resta aperta. */
+const risposteVerifica: (number | null)[] = LEZIONI.equilibratrice.domande.map(() => null)
 
 export function createBalancer(section: Section): Balancer {
   const lcd = new ConsoleDisplay()
@@ -157,6 +161,7 @@ export function createBalancer(section: Section): Balancer {
 
     mount(pane) {
       pane.innerHTML = PANE
+      montaLezione(pane, LEZIONI.equilibratrice, risposteVerifica)
       el = {}
       pane.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => (el[e.dataset.id!] = e))
       const sel = el.ruota as HTMLSelectElement

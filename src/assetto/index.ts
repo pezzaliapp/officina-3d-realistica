@@ -1,6 +1,7 @@
 import { Section } from '../core/section'
 import { Machine, View, IND } from '../core/machine'
 import { nav } from '../core/nav'
+import { montaLezione, LEZIONI } from '../core/verifica'
 import { num, setText } from '../ui'
 import { PARTS, ORDER } from './parts'
 import { AssettoModel, RAGGIO, Angolo } from './model'
@@ -17,27 +18,6 @@ const VISTE: Record<Exclude<Angolo, 'nessuno'>, View> = {
   incidenza: { target: [-0.8, 0.46, 0], halfWidth: 0.78, dir: [-1, 0.07, -0.02] },
 }
 const CASA: View = { target: [0, 0.4, 0.1], halfWidth: 1.15, dir: [0.9, 0.75, -1.25] }
-
-const QUIZ: { d: string; r: string[]; ok: number; perche: string }[] = [
-  {
-    d: 'I pneumatici anteriori sono consumati «a piuma» sui bordi esterni. Quale angolo controlli per primo?',
-    r: ['La convergenza', 'L\'incidenza', 'La pressione del pneumatico di scorta'],
-    ok: 0,
-    perche: 'Con troppa convergenza le ruote strisciano di lato a ogni metro: il battistrada si consuma a piuma, di solito partendo dai bordi esterni.',
-  },
-  {
-    d: 'Visto di fronte, il pneumatico ha la sommità che rientra verso l\'auto. Che campanatura è?',
-    r: ['Positiva', 'Negativa', 'Nulla'],
-    ok: 1,
-    perche: 'Sommità verso l\'interno = campanatura negativa. Aiuta in curva, ma se è troppa consuma la spalla interna.',
-  },
-  {
-    d: 'Dopo una curva il volante non torna dritto da solo. Quale angolo è probabilmente scarso?',
-    r: ['La campanatura', 'La convergenza', 'L\'incidenza'],
-    ok: 2,
-    perche: 'L\'incidenza crea il braccio a terra: l\'impronta del pneumatico resta dietro al punto in cui l\'asse di sterzo tocca terra e viene «trascinata» dritta. Poca incidenza, poco ritorno.',
-  },
-]
 
 const PANE = `
   <p data-id="messaggio" class="messaggio"></p>
@@ -63,9 +43,7 @@ const PANE = `
     <button data-id="lezione" class="primario">▶ Lezione guidata</button>
     <button data-id="azzera">Riporta in tolleranza</button>
   </div>
-  <div data-id="avvisi" class="avvisi" role="status"></div>
-  <h3>Verifica</h3>
-  <div data-id="quiz"></div>`
+  <div data-id="avvisi" class="avvisi" role="status"></div>`
 
 const TEXT = `
   <h3>Tre angoli, tre effetti</h3>
@@ -89,7 +67,7 @@ export function createAssetto(section: Section): Machine {
   let job: Co | null = null
   let messaggio = 'Scegli un angolo, muovi i cursori e guarda cosa cambia. Oppure avvia la lezione guidata.'
   let cambiato = true, tempo = 0
-  const risposte: (number | null)[] = QUIZ.map(() => null)
+  const risposte: (number | null)[] = LEZIONI.assetto.domande.map(() => null)
   let el: Record<string, HTMLElement> = {}
 
   const statoDi = (): string => {
@@ -156,27 +134,6 @@ export function createAssetto(section: Section): Machine {
     if (!dentro(a.inc, TIPICI.incidenza)) r.push(a.inc < TIPICI.incidenza[0] ? 'Incidenza scarsa: poco ritorno del volante, auto meno stabile in rettilineo.' : 'Incidenza abbondante: sterzo pesante in manovra.')
     return r
   }
-  const quizHtml = () => QUIZ.map((q, i) => `
-    <fieldset class="domanda" style="border:1px solid var(--linea);border-radius:var(--r);margin:0 0 10px;padding:8px 12px">
-      <legend style="font-size:13px;padding:0 6px">Domanda ${i + 1} di ${QUIZ.length}</legend>
-      <p style="margin:4px 0 8px;font-size:14px">${q.d}</p>
-      ${q.r.map((t, k) => `<label class="spunta" style="margin:6px 0"><input type="radio" name="q${i}" data-q="${i}" data-k="${k}" ${risposte[i] === k ? 'checked' : ''}/> ${t}</label>`).join('')}
-      <p data-esito="${i}" class="legenda" style="font-size:13px;min-height:1.2em"></p>
-    </fieldset>`).join('') + '<p data-id="voto" class="messaggio"></p>'
-  const esiti = () => {
-    QUIZ.forEach((q, i) => {
-      const p = el.quiz.querySelector<HTMLElement>(`[data-esito="${i}"]`)
-      if (!p) return
-      const r = risposte[i]
-      p.textContent = r === null ? '' : (r === q.ok ? '✓ Giusto. ' : '✗ Non è questa. ') + q.perche
-      p.style.color = r === null ? '' : r === q.ok ? 'var(--ok)' : '#ff8d7a'
-    })
-    const fatte = risposte.filter((r) => r !== null).length
-    const giuste = risposte.filter((r, i) => r === QUIZ[i].ok).length
-    const voto = el.quiz.querySelector<HTMLElement>('[data-id=voto]')
-    if (voto) voto.textContent = fatte === QUIZ.length ? `Risposte giuste: ${giuste} su ${QUIZ.length}.` : ''
-  }
-
   return {
     id: 'assetto',
     name: 'Assetto ruote',
@@ -187,6 +144,7 @@ export function createAssetto(section: Section): Machine {
     order: ORDER,
     view: CASA,
     physicsText: TEXT,
+    senzaSezione: 'Questo è già l\'avantreno a vista, senza carrozzeria: non c\'è nulla da sezionare. Per separare i pezzi usa «Smontaggio».',
     get busy() { return job !== null },
 
     mount(pane) {
@@ -216,14 +174,7 @@ export function createAssetto(section: Section): Machine {
         cambiato = true
       })
       el.azzera.addEventListener('click', () => { job = null; a.conv = 0.1; a.camp = -0.5; a.inc = 5; messaggio = 'Angoli riportati in tolleranza.'; disegna() })
-      el.quiz.innerHTML = quizHtml()
-      el.quiz.addEventListener('change', (e) => {
-        const t = e.target as HTMLInputElement
-        if (t.dataset.q === undefined) return
-        risposte[+t.dataset.q] = +t.dataset.k!
-        esiti()
-      })
-      esiti()
+      montaLezione(pane, LEZIONI.assetto, risposte)
       ;(el.amplifica as HTMLInputElement).checked = amplifica
       ;(el.marcia as HTMLInputElement).checked = marcia
       disegna()

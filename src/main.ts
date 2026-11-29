@@ -157,6 +157,12 @@ function open(id: string) {
   // l'area delle ombre segue la grandezza della macchina
   stage.setShadowArea(m.stage ? 4.2 : 1.6)
   m.model.explode(explode)
+  // dove non c'è nulla da sezionare (l'avantreno è già a vista) il cursore si spegne e lo dice
+  const nota = document.getElementById('nota-sez')!
+  ui.sez.disabled = !!m.senzaSezione
+  nota.hidden = !m.senzaSezione
+  nota.textContent = m.senzaSezione ?? ''
+  if (m.senzaSezione && section.amount > 0) { ui.sez.value = '0'; ui.sez.dispatchEvent(new Event('input')) }
   ui.macchina.value = id
   ui.tabLavoro.textContent = m.workTab
   m.mount(ui.lavoro)

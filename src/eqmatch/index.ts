@@ -1,3 +1,4 @@
+import { montaLezione, LEZIONI } from '../core/verifica'
 import type * as THREE from 'three'
 import { Section } from '../core/section'
 import { Machine, PartInfo, View, IND } from '../core/machine'
@@ -136,6 +137,9 @@ const PUBLIC: EqMatchOptions = {
   view: { target: [-0.12, 0.8, 0.1], halfWidth: 1.15 },
   physicsText: TEXT,
 }
+
+/** Risposte date alla verifica, finché la pagina resta aperta. */
+const risposteVerifica: (number | null)[] = LEZIONI.matching.domande.map(() => null)
 
 export function createEqMatch(section: Section, options?: EqMatchOptions): EqMatch {
   const o = options ?? { ...PUBLIC, model: (screen: THREE.Texture) => new BalancerModel(section, screen) }
@@ -391,6 +395,7 @@ export function createEqMatch(section: Section, options?: EqMatchOptions): EqMat
 
     mount(pane) {
       pane.innerHTML = PANE
+      montaLezione(pane, LEZIONI.matching, risposteVerifica)
       el = {}
       pane.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => (el[e.dataset.id!] = e))
       const sel = el.ruota as HTMLSelectElement

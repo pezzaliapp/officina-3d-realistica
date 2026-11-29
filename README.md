@@ -195,3 +195,10 @@ Un avantreno generico con sospensione a montante telescopico, senza marchio: tel
 - **Effetti**: strisciamento laterale in metri per chilometro, spalla del pneumatico che lavora di più, braccio a terra longitudinale, variazione di lunghezza dei tiranti.
 - **Lezione guidata**: percorre i tre angoli spiegando cosa cambia; si può fermare in ogni momento. In fondo una verifica di tre domande con la spiegazione della risposta.
 - I campi di tolleranza e le quote dell'avantreno sono **valori indicativi**: ogni veicolo ha i suoi, dati dal costruttore.
+
+## Formazione a distanza
+
+Ogni macchina ha in fondo alla prima scheda una parte didattica uguale per tutte: **Lezione** (cosa si impara e come seguire il ciclo commentato) e **Verifica** (tre domande a risposta multipla con la spiegazione). Le risposte restano solo nella pagina aperta: non vengono salvate né inviate.
+
+L'operatore non è in scena all'avvio: si mostra dalla scheda Vista con «Mostra l'operatore al posto di lavoro». Nell'assetto ruote la sezione è spenta, perché l'avantreno è già a vista senza carrozzeria.
+

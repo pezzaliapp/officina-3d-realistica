@@ -1,3 +1,4 @@
+import { montaLezione, LEZIONI } from '../core/verifica'
 import { Section } from '../core/section'
 import { presenza } from '../core/operatore'
 import { Machine, IND } from '../core/machine'
@@ -96,6 +97,9 @@ export interface Lift extends Machine {
     probePads(dy: number): Hit[]
   }
 }
+
+/** Risposte date alla verifica, finché la pagina resta aperta. */
+const risposteVerifica: (number | null)[] = LEZIONI.sollevatore.domande.map(() => null)
 
 export function createLift(section: Section): Lift {
   const model = new LiftModel(section)
@@ -563,6 +567,7 @@ export function createLift(section: Section): Lift {
 
     mount(pane) {
       pane.innerHTML = PANE
+      montaLezione(pane, LEZIONI.sollevatore, risposteVerifica)
       el = {}
       pane.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => (el[e.dataset.id!] = e))
       const sel = el.auto as HTMLSelectElement

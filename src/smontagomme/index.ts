@@ -1,3 +1,4 @@
+import { montaLezione, LEZIONI } from '../core/verifica'
 import * as THREE from 'three'
 import { Section } from '../core/section'
 import { Machine, IND } from '../core/machine'
@@ -107,6 +108,9 @@ function posePath(poses: Pose[], k: number): Pose {
   return { pos: poses[i - 1].pos.clone().lerp(poses[i].pos, t), quat: poses[i - 1].quat.clone().slerp(poses[i].quat, t) }
 }
 const pose = (x: number, y: number, z: number, q: THREE.Quaternion): Pose => ({ pos: new THREE.Vector3(x, y, z), quat: q.clone() })
+
+/** Risposte date alla verifica, finché la pagina resta aperta. */
+const risposteVerifica: (number | null)[] = LEZIONI.smontagomme.domande.map(() => null)
 
 export function createTireChanger(section: Section): TireChanger {
   const model = new TireChangerModel(section)
@@ -944,6 +948,7 @@ export function createTireChanger(section: Section): TireChanger {
 
     mount(pane) {
       pane.innerHTML = PANE
+      montaLezione(pane, LEZIONI.smontagomme, risposteVerifica)
       el = {}
       pane.querySelectorAll<HTMLElement>('[data-id]').forEach((e) => (el[e.dataset.id!] = e))
       const sel = el.ruota as HTMLSelectElement

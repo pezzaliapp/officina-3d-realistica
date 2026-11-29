@@ -38,6 +38,8 @@ export interface Machine {
   partView?(id: string): View | null
   /** Inquadratura chiesta dal ciclo mentre un pezzo lavora (null = vista libera); facoltativa. */
   cameraView?(): View | null
+  /** Se presente, la sezione non si usa in questa macchina: è il testo che spiega perché. */
+  readonly senzaSezione?: string
   /** Spiegazione della fisica (HTML statico). */
   readonly physicsText: string
   /** Vero mentre un ciclo è in corso: la selezione col tocco non cambia scheda. */
