@@ -112,6 +112,14 @@ export const PARTS: Record<string, PartInfo> = {
     text: 'Trasformatore che alimenta l\'elettronica, scheda di potenza con i due relè che comandano il motore (lancio e frenatura), interruttore generale e pressacavo del cavo di rete sul retro.',
     data: [{ k: 'Trasformatore', v: '80 VA', indicativo: true }],
   },
+  modulo: {
+    name: 'Modulo di collegamento (prototipo in studio)',
+    text: 'Non fa parte di una macchina esistente: è la proposta di un piccolo modulo con microcontrollore e radio che legge, senza modificarli, i segnali che la macchina ha già (encoder, due sensori di forza, interruttore del carter) e li invia al telefono o al computer. Officina 3D li confronta con quelli che la simulazione si aspetta: se non coincidono, indica il pezzo da controllare. Serve per l\'assistenza a distanza e per la formazione sulla macchina vera.',
+    data: [
+      { k: 'Segnali letti', v: 'encoder, sensore A, sensore B, carter', indicativo: true },
+      { k: 'Collegamento', v: 'radio a corto raggio verso il browser', indicativo: true },
+    ],
+  },
   calibro: {
     name: 'Tastatore (calibro distanza e diametro)',
     text: 'Asta estraibile con impugnatura rossa e scala graduata: esce dal fianco della macchina, sotto l\'albero, e si appoggia al bordo interno del cerchio. Nella vista normale resta nascosto dietro la ruota: per vederlo premi «Rileva con il tastatore» oppure nascondi pneumatico e cerchio dalla scheda Parti. Due potenziometri la leggono: uno misura di quanto è uscita (distanza "a" dalla macchina), l\'altro di quanto è ruotata (diametro). Insieme alla larghezza "b" servono a calcolare la posizione dei due piani di correzione.',

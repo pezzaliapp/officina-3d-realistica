@@ -207,4 +207,5 @@ L'operatore non è in scena all'avvio: si mostra dalla scheda Vista con «Mostra
 - **Cerchio montato**: acciaio (pesi a molla sulle balconate, un punto di rilievo) o lega (pesi adesivi dentro il canale, due punti di rilievo, uno per piano). Il calcolo dei pesi usa i piani e i raggi del programma scelto.
 - **Tastatore**: con «Rileva con il tastatore» la ruota diventa trasparente e si vede l'asta toccare il cerchio.
 - **Rilievo laser · prototipo in studio**: simulazione di un rilievo senza contatto con lama laser e telecamera, più il riconoscimento del materiale. Non è la funzione di una macchina esistente. Fascicolo tecnico in `docs/prototipo-rilievo-laser.md`, programma di calcolo con prova senza hardware in `tools/prototipo/profilo_laser.py`.
-
+- **Macchina collegata · prototipo in studio**: un modulo che legge in sola lettura encoder, sensori e carter e li manda all'app, che li confronta con quelli attesi e indica il pezzo da controllare. Nell'app è una dimostrazione con dati simulati e due guasti di esempio. Fascicolo in `docs/prototipo-macchina-collegata.md`.
+- **Pausa e Ferma** durante lancio, misura, rilievo e applicazione dei pesi.

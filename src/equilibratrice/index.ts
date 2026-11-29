@@ -43,6 +43,32 @@ const PANE = `
   <canvas data-id="profilo" width="560" height="190" style="width:100%;border:1px solid var(--linea);border-radius:var(--r);background:#0a0d11" hidden></canvas>
   <p data-id="nota-laser" class="legenda" hidden>Simulazione di un prototipo in studio: lama laser e telecamera per il profilo, due sensori induttivi per il materiale. Dal lato macchina si leggono distanza, diametro e i due piani; la larghezza completa richiede un secondo rilievo dal lato esterno. Non è la funzione di una macchina esistente: la precisione va dimostrata al banco (vedi docs/prototipo-rilievo-laser.md). ${IND}</p>
   <div class="riga"><button data-id="carter">Alza / abbassa carter</button></div>
+  <details data-id="collegata" style="border:1px solid var(--linea);border-radius:var(--r);padding:8px 12px;margin-bottom:10px">
+    <summary style="cursor:pointer;font-weight:600">Macchina collegata · prototipo in studio</summary>
+    <p class="legenda" style="font-size:13px;margin:8px 0">Un modulo nella macchina legge i segnali che ci sono già e li manda a questa pagina, che li confronta con quelli attesi dalla simulazione. Qui i dati «ricevuti» sono simulati: nessuna macchina vera è collegata. ${IND}</p>
+    <svg viewBox="0 0 560 150" style="width:100%;height:auto" role="img" aria-label="Schema: encoder, sensori e carter verso il modulo, poi verso Officina 3D">
+      <style>.b{fill:#1d232b;stroke:#3a4350}.t{fill:#e8ebef;font:600 15px system-ui,sans-serif}.f{stroke:#38c6f4;stroke-width:3;stroke-dasharray:7 6;fill:none;animation:scorre 1s linear infinite}@keyframes scorre{to{stroke-dashoffset:-13}}</style>
+      <g><rect class="b" x="6" y="6" width="130" height="28" rx="6"/><text class="t" x="16" y="25">Encoder</text>
+      <rect class="b" x="6" y="42" width="130" height="28" rx="6"/><text class="t" x="16" y="61">Sensore A</text>
+      <rect class="b" x="6" y="78" width="130" height="28" rx="6"/><text class="t" x="16" y="97">Sensore B</text>
+      <rect class="b" x="6" y="114" width="130" height="28" rx="6"/><text class="t" x="16" y="133">Carter</text></g>
+      <path class="f" d="M136 20 H190 V75 H222 M136 56 H190 M136 92 H190 V75 M136 128 H190 V92"/>
+      <rect x="222" y="48" width="128" height="54" rx="8" fill="#2b6fd6"/><text class="t" x="238" y="71">Modulo</text><text class="t" x="238" y="91" style="font-weight:400;font-size:13px">sola lettura</text>
+      <path class="f" d="M350 75 H410"/>
+      <rect class="b" x="410" y="48" width="144" height="54" rx="8"/><text class="t" x="424" y="71">Officina 3D</text><text class="t" x="424" y="91" style="font-weight:400;font-size:13px">atteso / ricevuto</text>
+    </svg>
+    <label class="campo larga" style="margin-top:8px">Stato della macchina (simulato) <select data-id="guasto">
+      <option value="nessuno">In ordine</option>
+      <option value="sensoreB">Guasto: il sensore B non risponde</option>
+      <option value="encoder">Guasto: l'encoder perde impulsi</option>
+    </select></label>
+    <div class="manometro">
+      <div><small>Sensore A · atteso / ricevuto</small><b data-id="c-a">—</b></div>
+      <div><small>Sensore B · atteso / ricevuto</small><b data-id="c-b">—</b></div>
+      <div><small>Encoder · impulsi per giro</small><b data-id="c-e">—</b></div>
+    </div>
+    <p data-id="diagnosi" class="messaggio">Avvia la misura: durante il lancio arrivano i dati.</p>
+  </details>
   <canvas data-id="scope" class="scope" aria-label="Segnali dei sensori A e B"></canvas>
   <p class="legenda"><i class="a"></i> sensore A <i class="b"></i> sensore B · forza orizzontale (N)</p>`
 
@@ -97,6 +123,35 @@ export function createBalancer(section: Section): Balancer {
     return out
   }
   let laserAcceso = false
+  /** Macchina collegata: ampiezze attese (dal modello) e ricevute (dai segnali) nell'ultimo lancio, N. */
+  let picchi = { a: 0, b: 0, ea: 0, eb: 0 }
+  let evidenziato: string | null = null
+  function collegata() {
+    const aperto = (el.collegata as HTMLDetailsElement | undefined)?.open
+    if (!aperto) { if (evidenziato) { model.highlight(null); evidenziato = null; changed = true } return }
+    const b = ctrl.b
+    if (b.omega > 15) {
+      // atteso: ampiezza che il modello prevede a questa velocità; ricevuto: il picco del segnale arrivato
+      const { fa, fb } = b.sensorForces()
+      const sig = b.signals()
+      picchi.ea = Math.max(picchi.ea, abs(fa)); picchi.eb = Math.max(picchi.eb, abs(fb))
+      picchi.a = Math.max(picchi.a, Math.abs(sig.a)); picchi.b = Math.max(picchi.b, Math.abs(sig.b))
+    } else if (ctrl.stato === 'carter') picchi = { a: 0, b: 0, ea: 0, eb: 0 } // nuovo lancio: si riparte da zero
+    const visto = picchi.ea > 0
+    const impulsi = Math.round(256 * (b.guasto === 'encoder' ? 1 - 0.03 : 1))
+    setText(el['c-a'], visto ? `${num(picchi.ea, 1)} / ${num(picchi.a, 1)} N` : '—')
+    setText(el['c-b'], visto ? `${num(picchi.eb, 1)} / ${num(picchi.b, 1)} N` : '—')
+    setText(el['c-e'], visto ? `256 / ${impulsi}` : '—')
+    let pezzo: string | null = null, testo = 'Avvia la misura: durante il lancio arrivano i dati.'
+    if (visto) {
+      if (picchi.eb > 0.3 && picchi.b < picchi.eb * 0.35) { pezzo = 'sensori'; testo = 'Il sensore B manda solo rumore mentre il modello si aspetta un segnale: controlla connettore e cavo del sensore B, poi il sensore. Il risultato di questa misura non è affidabile.' }
+      else if (impulsi < 256) { pezzo = 'encoder'; testo = 'L\'encoder conta meno impulsi di quelli di un giro: l\'angolo letto scivola e i pesi finiscono nel punto sbagliato. Pulisci il disco e controlla le forcelle ottiche.' }
+      else testo = 'Segnali ricevuti in linea con quelli attesi (la differenza è il rumore di fondo): la macchina è in ordine.'
+    }
+    setText(el.diagnosi, testo)
+    if (pezzo !== evidenziato) { model.highlight(pezzo); evidenziato = pezzo; changed = true }
+  }
+
   /** Pausa della simulazione: tutto resta com'è finché non si riprende. */
   let inPausa = false
   function disegnaProfilo() {
@@ -165,7 +220,7 @@ export function createBalancer(section: Section): Balancer {
     workTab: 'Misura',
     model,
     parts: PARTS,
-    order: ['pneumatico', 'cerchio', 'pesi', 'ghiera', 'cono', 'accessori', 'flangia', 'albero', 'cannotto', 'struttura', 'sensori', 'encoder', 'freno', 'cinghia', 'motore', 'scheda', 'elettrico', 'calibro', 'carter', 'console', 'vaschetta', 'telaio', 'mobile', 'pedale'],
+    order: ['pneumatico', 'cerchio', 'pesi', 'ghiera', 'cono', 'accessori', 'flangia', 'albero', 'cannotto', 'struttura', 'sensori', 'encoder', 'freno', 'cinghia', 'motore', 'scheda', 'modulo', 'elettrico', 'calibro', 'carter', 'console', 'vaschetta', 'telaio', 'mobile', 'pedale'],
     view: { target: [0.0, 0.85, 0.15], halfWidth: 1.15, dir: [1.5, 0.55, 0.55] },
     // L'operatore lavora davanti alla ruota: abbassa e alza il carter dalla maniglia, prende i pesi
     // dalla vaschetta e li aggancia a ore 12 sulla balconata indicata, tenendo ferma la ruota.
@@ -235,6 +290,9 @@ export function createBalancer(section: Section): Balancer {
       el.pesi.addEventListener('click', () => ctrl.applyWeights())
       el.nuova.addEventListener('click', () => ctrl.newWheel())
       el.tasta.addEventListener('click', () => ctrl.rileva())
+      const gu = el.guasto as HTMLSelectElement
+      gu.value = ctrl.b.guasto
+      gu.addEventListener('change', () => { ctrl.b.guasto = gu.value as typeof ctrl.b.guasto; ctrl.b.perso = 0; picchi = { a: 0, b: 0, ea: 0, eb: 0 }; changed = true })
       el.pausa.addEventListener('click', () => { if (ctrl.busy || inPausa) { inPausa = !inPausa; changed = true } })
       el.ferma.addEventListener('click', () => { inPausa = false; ctrl.ferma(); changed = true })
       const cer = el.cerchio as HTMLSelectElement
@@ -307,6 +365,7 @@ export function createBalancer(section: Section): Balancer {
       const ds = ctrl.display(spec.rimInch, spec.rimWidthInch)
       if (el.messaggio) {
         setText(el.messaggio, inPausa ? 'In pausa: la simulazione è ferma. Puoi girare la vista, sezionare e leggere la scheda Fisica. ' + ctrl.messaggio : ctrl.messaggio)
+        collegata()
         ;(el.pausa as HTMLButtonElement).disabled = !ctrl.busy && !inPausa
         setText(el.pausa, inPausa ? '▶ Riprendi' : '⏸ Pausa')
         ;(el.ferma as HTMLButtonElement).disabled = !ctrl.busy

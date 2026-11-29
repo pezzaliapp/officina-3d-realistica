@@ -124,12 +124,22 @@ export class Balancer {
     return { fa, fb }
   }
 
+  /** Guasto simulato della macchina, per la dimostrazione di diagnosi: nessuno, un sensore muto, encoder che perde impulsi. */
+  guasto: 'nessuno' | 'sensoreB' | 'encoder' = 'nessuno'
+  /** Angolo che l'encoder non ha contato, rad (cresce solo con il guasto dell'encoder). */
+  perso = 0
+  /** Quota di impulsi persi dall'encoder guasto. */
+  static readonly PERDITA = 0.03
+  /** Angolo come lo legge la scheda: quello vero meno gli impulsi persi. */
+  get angoloLetto() { return this.angle - this.perso }
+
   /** Segnale istantaneo dei sensori: componente orizzontale della forza + rumore. */
   signals() {
     const { fa, fb } = this.sensorForces()
     const c = Math.cos(this.angle), s = Math.sin(this.angle)
     const n = () => (Math.random() + Math.random() + Math.random() - 1.5) * MACHINE.noise * 2
-    return { a: fa.re * s + fa.im * c + n(), b: fb.re * s + fb.im * c + n() }
+    // sensore B scollegato: resta solo il rumore di fondo
+    return { a: fa.re * s + fa.im * c + n(), b: this.guasto === 'sensoreB' ? n() : fb.re * s + fb.im * c + n() }
   }
 
   /** Coppia del motore asincrono riportata alla ruota (caratteristica lineare semplificata). */
@@ -156,6 +166,7 @@ export class Balancer {
     if (this.motor !== 'run' && this.omega <= 0) a = 0
     this.omega = Math.max(0, this.omega + a * dt)
     this.angle += this.omega * dt
+    if (this.guasto === 'encoder') this.perso += this.omega * dt * Balancer.PERDITA
   }
 }
 

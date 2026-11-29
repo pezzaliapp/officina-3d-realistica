@@ -386,6 +386,12 @@ export class BalancerModel extends MachineModel {
     this.mesh(g, box(0.06, 0.012, 0.012, -0.33, 0.512, z + 0.008), LOOK.grey)
 
     // Parte di potenza: trasformatore, scheda con i due relè del motore, interruttore e pressacavo.
+    // prototipo in studio: modulo che legge in sola lettura encoder, sensori e carter e li invia via radio
+    const mo = this.piece('modulo', [0, 0.16, -0.36])
+    this.mesh(mo, new RoundedBoxGeometry(0.1, 0.06, 0.022, 2, 0.005).translate(-0.33, 0.6, z + 0.012), LOOK.air)
+    this.mesh(mo, box(0.03, 0.02, 0.004, -0.35, 0.6, z + 0.025), LOOK.chip)
+    this.mesh(mo, new THREE.CylinderGeometry(0.003, 0.003, 0.06, 8).translate(-0.29, 0.655, z + 0.012), LOOK.dark)
+    for (const dx of [-0.02, 0, 0.02]) this.mesh(mo, new THREE.CylinderGeometry(0.0025, 0.0025, 0.07, 6).translate(-0.33 + dx, 0.535, z + 0.008), LOOK.copper)
     const e = this.piece('elettrico', [-0.3, 0, -0.2])
     this.mesh(e, box(0.07, 0.058, 0.03, -0.53, 0.149, -0.22), LOOK.dark)
     this.mesh(e, box(0.044, 0.036, 0.052, -0.53, 0.149, -0.22), LOOK.copper)

@@ -359,7 +359,7 @@ export class Controller {
         this.omegaN = 0
       }
     } else if (this.stato === 'misura') {
-      this.demod.push(sig.a, sig.b, b.angle)
+      this.demod.push(sig.a, sig.b, b.angoloLetto)
       this.omegaSum += b.omega
       this.omegaN++
       if (b.angle - this.startAngle >= MACHINE.measureRevs * TAU) {
