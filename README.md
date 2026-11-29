@@ -8,7 +8,7 @@
 >
 > **Operatore:** un uomo in tuta con scheletro vero, ricavato dai dati CC0 di MakeHuman (`tools/operatore/build.py`), che lavora sulle macchine: carter e pesi all'equilibratrice, ruota, pedali e leva allo smontagomme, pulsanti al ponte. Le mani arrivano ai punti di lavoro con la cinematica inversa.
 
-Macchine da officina da esplorare nel browser, anche dal telefono. Si sceglie la macchina dal menu in alto (o con l'indirizzo `#equilibratrice`, `#smontagomme`, `#eqmatch`, `#smontmatch`, `#sollevatore`):
+Macchine da officina da esplorare nel browser, anche dal telefono. Si sceglie la macchina dal menu in alto (o con l'indirizzo `#equilibratrice`, `#smontagomme`, `#eqmatch`, `#smontmatch`, `#sollevatore`, `#assetto`):
 
 - **Equilibratrice per ruote auto**: misura davvero lo squilibrio della ruota.
 - **Smontagomme con braccio di aiuto**: stallona, smonta, rimonta e gonfia il pneumatico.
@@ -186,3 +186,12 @@ docs/esempi/              macchina di prova inventata
 ## Licenza
 
 [MIT](LICENSE) © 2026 Alessandro Pezzali
+
+## Assetto ruote
+
+Un avantreno generico con sospensione a montante telescopico, senza marchio: telaietto, bracci, gruppi molla-ammortizzatore, montanti con mozzo e freno, scatola dello sterzo con i tiranti e due ruote. Geometria tutta procedurale.
+
+- **Tre angoli**: convergenza (vista dall'alto), campanatura (di fronte) e incidenza (di lato), ognuno con il suo cursore, le linee di riferimento in scena e i valori veri in gradi e millimetri. Nel disegno convergenza e campanatura si possono ingrandire di 8 volte per vederle; i numeri restano quelli veri.
+- **Effetti**: strisciamento laterale in metri per chilometro, spalla del pneumatico che lavora di più, braccio a terra longitudinale, variazione di lunghezza dei tiranti.
+- **Lezione guidata**: percorre i tre angoli spiegando cosa cambia; si può fermare in ogni momento. In fondo una verifica di tre domande con la spiegazione della risposta.
+- I campi di tolleranza e le quote dell'avantreno sono **valori indicativi**: ogni veicolo ha i suoi, dati dal costruttore.

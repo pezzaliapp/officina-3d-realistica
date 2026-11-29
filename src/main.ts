@@ -8,6 +8,7 @@ import { createTireChanger } from './smontagomme'
 import { createEqMatch } from './eqmatch'
 import { createSmontMatch } from './smontmatch'
 import { createLift } from './sollevatore'
+import { createAssetto } from './assetto'
 import { ui, setupTabs, esc, setText } from './ui'
 import { nav } from './core/nav'
 import { Operatore, presenza } from './core/operatore'
@@ -50,6 +51,7 @@ const FACTORIES: Record<string, (s: Section) => Machine> = {
   eqmatch: createEqMatch,
   smontmatch: createSmontMatch,
   sollevatore: createLift,
+  assetto: createAssetto,
 }
 const built = new Map<string, Machine>()
 let m!: Machine
