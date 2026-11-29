@@ -202,6 +202,42 @@ export class Controller {
     this.nextWeight()
   }
 
+  /**
+   * Ferma quello che la macchina sta facendo. Durante il lancio frena la ruota e annulla la misura;
+   * durante l'applicazione dei pesi lascia quelli già messi e ricalcola al prossimo lancio;
+   * durante un rilievo fa rientrare il tastatore o spegne il laser.
+   */
+  ferma() {
+    if (!this.busy) return false
+    if (this.stato === 'carter' || this.stato === 'lancio' || this.stato === 'misura' || this.stato === 'frenata') {
+      this.b.motor = this.b.omega > 0.05 ? 'brake' : 'off'
+      this.result = null
+      this.stato = 'frenata'
+      this.messaggio = 'Fermata: la ruota frena, la misura è annullata'
+    } else if (this.stato === 'posiziona') {
+      const messi = this.b.weights.length
+      this.queue = []
+      this.stato = 'pronto'
+      this.posPlane = null
+      this.posTarget = null
+      this.posVel = 0
+      this.gesto = null
+      this.ultimo = null
+      this.result = null
+      this.messaggio = messi ? `Fermata: ${messi === 1 ? 'un peso è già applicato' : 'i pesi messi restano'}. Rilancia la misura per ricalcolare` : 'Fermata: nessun peso applicato'
+    } else if (this.stato === 'rilievo') {
+      this.punti = []
+      this.calTarget = 0
+      this.calHold = 0
+      this.messaggio = 'Rilievo interrotto: il tastatore rientra'
+    } else if (this.stato === 'laser') {
+      this.laser = 0
+      this.stato = 'pronto'
+      this.messaggio = 'Rilievo laser interrotto'
+    }
+    return true
+  }
+
   private nextWeight() {
     if (!this.queue[0]) {
       this.stato = 'pronto'

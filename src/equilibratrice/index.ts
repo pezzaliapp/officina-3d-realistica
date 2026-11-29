@@ -25,6 +25,10 @@ const PANE = `
     <button data-id="pesi" disabled>Applica pesi</button>
   </div>
   <div class="riga">
+    <button data-id="pausa" disabled>⏸ Pausa</button>
+    <button data-id="ferma" disabled>■ Ferma</button>
+  </div>
+  <div class="riga">
     <label class="campo">Ruota <select data-id="ruota"></select></label>
     <button data-id="nuova">Nuova ruota</button>
   </div>
@@ -93,6 +97,8 @@ export function createBalancer(section: Section): Balancer {
     return out
   }
   let laserAcceso = false
+  /** Pausa della simulazione: tutto resta com'è finché non si riprende. */
+  let inPausa = false
   function disegnaProfilo() {
     const cv = el.profilo as HTMLCanvasElement | undefined, L = ctrl.letto
     if (!cv) return
@@ -229,6 +235,8 @@ export function createBalancer(section: Section): Balancer {
       el.pesi.addEventListener('click', () => ctrl.applyWeights())
       el.nuova.addEventListener('click', () => ctrl.newWheel())
       el.tasta.addEventListener('click', () => ctrl.rileva())
+      el.pausa.addEventListener('click', () => { if (ctrl.busy || inPausa) { inPausa = !inPausa; changed = true } })
+      el.ferma.addEventListener('click', () => { inPausa = false; ctrl.ferma(); changed = true })
       const cer = el.cerchio as HTMLSelectElement
       cer.value = ctrl.lega ? 'lega' : 'acciaio'
       cer.addEventListener('change', () => {
@@ -246,6 +254,8 @@ export function createBalancer(section: Section): Balancer {
     },
 
     update(dt, now, flows) {
+      // in pausa il tempo della macchina è fermo: si può girare attorno, sezionare e leggere i valori
+      if (inPausa) { if (changed) { changed = false; return true } return false }
       let moving = ctrl.update(dt)
       const b = ctrl.b
       model.rotor.rotation.x = b.angle
@@ -296,7 +306,10 @@ export function createBalancer(section: Section): Balancer {
     refresh() {
       const ds = ctrl.display(spec.rimInch, spec.rimWidthInch)
       if (el.messaggio) {
-        setText(el.messaggio, ctrl.messaggio)
+        setText(el.messaggio, inPausa ? 'In pausa: la simulazione è ferma. Puoi girare la vista, sezionare e leggere la scheda Fisica. ' + ctrl.messaggio : ctrl.messaggio)
+        ;(el.pausa as HTMLButtonElement).disabled = !ctrl.busy && !inPausa
+        setText(el.pausa, inPausa ? '▶ Riprendi' : '⏸ Pausa')
+        ;(el.ferma as HTMLButtonElement).disabled = !ctrl.busy
         for (const [e, v] of [[el['r-int'], ds.int], [el['r-est'], ds.est]] as const) {
           setText(e, v === 'OK' || v === '---' ? v : v + ' g')
           e.classList.toggle('ok', v === 'OK')
