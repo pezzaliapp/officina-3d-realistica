@@ -1,7 +1,7 @@
-import { Balancer, Demod, MACHINE, Result, WheelSpec, solve, abs } from './physics'
+import { Balancer, Demod, MACHINE, Result, WheelSpec, solve } from './physics'
 import { DisplayState } from './display'
 
-export type Stato = 'pronto' | 'rilievo' | 'carter' | 'lancio' | 'misura' | 'frenata' | 'risultato' | 'posiziona'
+export type Stato = 'pronto' | 'rilievo' | 'laser' | 'carter' | 'lancio' | 'misura' | 'frenata' | 'risultato' | 'posiziona'
 
 const GUARD_UP = -1.7
 const TAU = Math.PI * 2
@@ -64,8 +64,10 @@ export class Controller {
     if (g === 'tasto') this.messaggio = `Tasto di posizione: la ruota va a ore 12 per il peso ${lato}`
     if (g === 'ruota') this.messaggio = `La ruota gira fino alla posizione del peso ${lato}`
     if (g === 'presa') this.messaggio = `Prende dalla vaschetta il peso da ${q?.grams} g`
-    if (g === 'porta') this.messaggio = `Porta il peso da ${q?.grams} g sulla balconata ${lato === 'interno' ? 'interna' : 'esterna'}, a ore 12`
-    if (g === 'applica') this.messaggio = `Peso ${lato} da ${q?.grams} g agganciato`
+    const adesivi = this.b.programma === 'adesivi'
+    if (g === 'presa' && adesivi) this.messaggio = `Stacca dal rotolo ${Math.round((q?.grams ?? 0) / 5)} placchette adesive: ${q?.grams} g`
+    if (g === 'porta') this.messaggio = adesivi ? `Porta il peso da ${q?.grams} g dentro il canale, sul piano ${lato}, a ore 12` : `Porta il peso da ${q?.grams} g sulla balconata ${lato === 'interno' ? 'interna' : 'esterna'}, a ore 12`
+    if (g === 'applica') this.messaggio = adesivi ? `Peso ${lato} da ${q?.grams} g incollato sul cerchio pulito` : `Peso ${lato} da ${q?.grams} g agganciato`
   }
   get spinning() { return this.b.omega > 0.01 || this.b.motor !== 'off' }
 
@@ -95,11 +97,74 @@ export class Controller {
     return true
   }
 
+  /** Cerchio in lega (pesi adesivi) o in acciaio (pesi a molla): cambia programma e rilievo. */
+  setCerchio(lega: boolean) {
+    if (this.busy) return false
+    this.b.programma = lega ? 'adesivi' : 'molla'
+    this.b.weights = []
+    this.result = null
+    this.vero = null
+    this.onWeights()
+    this.rilievo()
+    return true
+  }
+
+  /** Punti che il tastatore deve toccare: quota lungo l'albero e raggio della superficie. */
+  private punti: { x: number; r: number; testo: string }[] = []
+  /** Raggio a cui si trova il puntale del tastatore, m. */
+  calR = 0.18
+
   private rilievo() {
     this.stato = 'rilievo'
-    this.messaggio = 'Il tastatore esce e tocca il bordo interno del cerchio: la macchina legge distanza e diametro'
-    this.calTarget = this.b.xInner + 0.008 - 0.03
+    const P = this.b.piani
+    if (this.b.programma === 'molla') {
+      // un solo punto: il bordo interno, dove andrà il peso a molla. La larghezza si imposta a parte.
+      this.punti = [{ x: this.b.xInner + 0.008, r: this.b.geo.rimR - 0.005, testo: 'Cerchio in acciaio: il tastatore tocca il bordo interno e la macchina legge distanza e diametro' }]
+    } else {
+      // due punti, uno per piano: i pesi adesivi vanno dentro il canale, e ogni piano ha il suo diametro
+      this.punti = [
+        { x: P.int.x, r: P.int.sup, testo: 'Cerchio in lega, primo punto: il tastatore tocca il piano interno dei pesi adesivi' },
+        { x: P.est.x, r: P.est.sup, testo: 'Secondo punto: il piano esterno, dietro le razze. Ogni piano ha la sua distanza e il suo diametro' },
+      ]
+    }
+    this.prossimoPunto()
+  }
+  private prossimoPunto() {
+    const p = this.punti.shift()
+    if (!p) { this.calTarget = 0; return }
+    this.messaggio = p.testo
+    this.calTarget = p.x - 0.03
+    this.calR = p.r
     this.calHold = 1.8
+  }
+
+  // ---------- prototipo in studio: rilievo senza contatto ----------
+  /** Avanzamento della scansione laser, da 0 a 1. */
+  laser = 0
+  /** Quello che la scansione ha ricostruito; null finché non è stata fatta. */
+  letto: { diametro: number; larghezza: number; int: number; est: number; lega: boolean; rapporto: number } | null = null
+  /** vero = il cerchio montato è in lega. Lo decide chi monta la ruota; il prototipo lo deve riconoscere. */
+  lega = false
+  scansione() {
+    if (this.busy) return false
+    this.stato = 'laser'
+    this.laser = 0
+    this.letto = null
+    this.messaggio = 'Prototipo in studio: una lama laser disegna il profilo interno del cerchio, una telecamera lo legge'
+    return true
+  }
+  private fineScansione() {
+    // il materiale: un sensore induttivo normale «vede» l'alluminio a meno di metà distanza rispetto all'acciaio
+    const rapporto = this.lega ? 0.38 : 1
+    this.b.programma = this.lega ? 'adesivi' : 'molla'
+    this.b.weights = []
+    this.result = null
+    this.vero = null
+    this.onWeights()
+    const P = this.b.piani
+    this.letto = { diametro: this.b.geo.rimR * 2, larghezza: this.b.geo.width, int: P.int.x, est: P.est.x, lega: this.lega, rapporto }
+    this.stato = 'pronto'
+    this.messaggio = `Profilo ricostruito senza toccare: cerchio in ${this.lega ? 'lega, programma pesi adesivi' : 'acciaio, programma pesi a molla'}. Premi Avvia misura`
   }
 
   measure() {
@@ -177,12 +242,18 @@ export class Controller {
       if (Math.abs(d) > 1e-4) this.cal += Math.sign(d) * Math.min(Math.abs(d), dt * 0.12)
       else if (this.calTarget > 0) {
         this.calHold -= dt
-        if (this.calHold <= 0) this.calTarget = 0
+        if (this.calHold <= 0) this.prossimoPunto()
       } else {
         this.cal = 0
         this.stato = 'pronto'
         this.messaggio = 'Dati ruota acquisiti: premi Avvia misura'
       }
+    }
+
+    if (this.stato === 'laser') {
+      moving = true
+      this.laser = Math.min(1, this.laser + dt / 3.2)
+      if (this.laser >= 1) this.fineScansione()
     }
 
     // fisica a passo fisso
@@ -258,8 +329,9 @@ export class Controller {
       if (b.angle - this.startAngle >= MACHINE.measureRevs * TAU) {
         const { fa, fb } = this.demod.result()
         this.result = solve(b, fa, fb, this.omegaSum / this.omegaN)
-        const ui = b.total('int'), uo = b.total('est')
-        this.vero = { int: (abs(ui) / b.rWeight) * 1000, est: (abs(uo) / b.rWeight) * 1000 }
+        // il valore «reale»: lo stesso calcolo fatto sulle forze esatte, senza rumore
+        const om = this.omegaSum / this.omegaN, ex = b.sensorForces(om), v = solve(b, ex.fa, ex.fb, om)
+        this.vero = { int: v.int.grams, est: v.est.grams }
         b.motor = 'brake'
         this.stato = 'frenata'
         this.messaggio = 'Frenata'
@@ -289,7 +361,7 @@ export class Controller {
       return wrap(this.b.angle + r[p].angle) / Math.PI
     }
     const status: Record<Stato, string> = {
-      pronto: 'PRONTO', rilievo: 'RILIEVO DATI', carter: 'AVVIO', lancio: 'LANCIO',
+      pronto: 'PRONTO', rilievo: 'RILIEVO DATI', laser: 'RILIEVO LASER', carter: 'AVVIO', lancio: 'LANCIO',
       misura: 'MISURA', frenata: 'FRENATA', risultato: 'RISULTATO', posiziona: 'POSIZIONA',
     }
     return {

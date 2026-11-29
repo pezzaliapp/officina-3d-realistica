@@ -14,6 +14,9 @@ const GUARD_PIVOT = [-0.03, -0.43] as const
 
 interface Cable { curve: THREE.CatmullRomCurve3; dots: THREE.Mesh[]; kind: 'sensore' | 'encoder' | 'display' }
 
+/** Cerchio in acciaio stampato e verniciato. */
+const ACCIAIO = { c: 0x3a3f47, m: 0.35, r: 0.5, h: 0xd9482b }
+
 export class BalancerModel extends MachineModel {
   /** Gruppo fisso centrato sull'asse dell'albero. */
   readonly axis = new THREE.Group()
@@ -56,6 +59,8 @@ export class BalancerModel extends MachineModel {
     this.brake()
     this.electronics()
     this.gauge()
+    this.laserG.userData.noPick = true
+    this.root.add(this.laserG)
     this.cover()
     this.wheelParts()
   }
@@ -511,6 +516,36 @@ export class BalancerModel extends MachineModel {
     return o === this.rimG || o === this.tireG || o === this.weightG || !!o.userData.noPick || o.type === 'ArrowHelper'
   }
 
+  /**
+   * Prototipo in studio: lama laser sul profilo interno del cerchio. profilo = punti (x lungo l'albero, raggio)
+   * della superficie; t = quanto della scansione è stato fatto (0..1); null spegne tutto.
+   */
+  laser(profilo: [number, number][] | null, t = 0) {
+    for (const c of [...this.laserG.children]) { this.laserG.remove(c); (c as THREE.Mesh).geometry?.dispose() }
+    if (!profilo) return
+    const rosso = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })
+    const velo = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const mesh = new THREE.Mesh(geo, m); mesh.userData.noPick = true; mesh.renderOrder = 8; this.laserG.add(mesh) }
+    // emettitore e telecamera, sul fianco della macchina vicino all'albero
+    const E = new THREE.Vector3(profilo[0][0] - 0.085, AXIS_Y - 0.075, 0)
+    add(box(0.05, 0.04, 0.05, E.x - 0.025, E.y, 0), new THREE.MeshBasicMaterial({ color: 0x20242a }))
+    add(new THREE.SphereGeometry(0.008, 12, 8).translate(E.x, E.y, 0), rosso)
+    const P = profilo.map(([x, r]) => new THREE.Vector3(x, AXIS_Y - r, 0))
+    const n = Math.max(1, Math.floor((P.length - 1) * t))
+    const pos: number[] = []
+    for (let i = 0; i < n; i++) {
+      const a = P[i], b = P[i + 1], d = b.clone().sub(a), l = d.length()
+      const g = new THREE.CylinderGeometry(0.0022, 0.0022, l, 6)
+      g.translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(a.x, a.y, a.z)
+      add(g, rosso)
+      pos.push(E.x, E.y, E.z, a.x, a.y, a.z, b.x, b.y, b.z)
+    }
+    const fan = new THREE.BufferGeometry()
+    fan.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    add(fan, velo)
+  }
+  private laserG = new THREE.Group()
+
   /** Ruota in trasparenza: serve a vedere il tastatore, che lavora dietro il cerchio. */
   trasparenza(on: boolean) {
     if (on === this.velata) return false
@@ -521,30 +556,50 @@ export class BalancerModel extends MachineModel {
     return true
   }
   private velata = false
+  private lega = false
 
-  /** Ricostruisce cerchio e pneumatico per la misura scelta. */
-  buildWheel(spec: WheelSpec) {
+  /** Porta il puntale del tastatore a toccare da dentro una superficie di raggio r. */
+  tastatore(r: number) {
+    const y = AXIS_Y - (r - 0.0095)
+    this.calTip.position.y = y
+    this.calStem.scale.y = Math.max(0.62 - y, 0.005)
+  }
+
+  /** Ricostruisce cerchio e pneumatico per la misura scelta; lega = cerchio in lega, altrimenti acciaio verniciato. */
+  buildWheel(spec: WheelSpec, lega = this.lega) {
+    this.lega = lega
     this.spec = spec
     this.wheel.position.x = LAYOUT.flangeFace - spec.et
     this.clear(this.rimG)
     this.clear(this.tireG)
-    // la sfera del calibro tocca il cerchio da dentro, appena sotto la sede del tallone interno
-    const y = AXIS_Y - (wheelGeometry(spec).rimR - 0.0145)
-    this.calTip.position.y = y
-    this.calStem.scale.y = Math.max(0.62 - y, 0.005)
+    this.tastatore(wheelGeometry(spec).rimR - 0.005)
 
     const geo = wheelMeshes(spec)
-    for (const r of geo.rim) this.mesh(this.rimG, r.geo, LOOK[r.look])
+    // il cerchio in acciaio è verniciato: niente riflessi da alluminio
+    for (const r of geo.rim) this.mesh(this.rimG, r.geo, !lega && r.look === 'alu' ? ACCIAIO : LOOK[r.look])
     this.mesh(this.tireG, geo.tire, LOOK.rubber)
     this.setWeights([], spec)
   }
 
-  /** Disegna i pesi applicati sulle balconate. */
-  setWeights(list: Weight[], spec: WheelSpec) {
+  /**
+   * Disegna i pesi applicati: a molla sulle balconate, oppure adesivi dentro il canale
+   * (adesivi = quota rispetto al centro del cerchio e raggio della superficie, per ogni piano).
+   */
+  setWeights(list: Weight[], spec: WheelSpec, adesivi?: Record<'int' | 'est', { xl: number; sup: number }>) {
     this.clear(this.weightG)
     const { rimR: R, width: w } = wheelGeometry(spec)
     const h = w / 2
     for (const wt of list) {
+      if (adesivi) {
+        // placchette da 5 g su nastro biadesivo, una accanto all'altra, incollate alla superficie interna
+        const { xl, sup } = adesivi[wt.plane], n = Math.max(1, Math.round(wt.grams / 5))
+        const passo = 0.0155 / sup, mid = wt.angle - Math.PI / 2
+        for (let i = 0; i < n; i++) {
+          const a = mid + (i - (n - 1) / 2) * passo
+          this.mesh(this.weightG, revolveX([[sup - 0.0042, xl - 0.0095], [sup - 0.0003, xl - 0.0095], [sup - 0.0003, xl + 0.0095], [sup - 0.0042, xl + 0.0095], [sup - 0.0042, xl - 0.0095]], 4, a - passo * 0.45, passo * 0.9), LOOK.lead)
+        }
+        continue
+      }
       // Peso a molla: corpo in zinco appoggiato alla faccia esterna della balconata e molla
       // d'acciaio che scavalca il bordo e si aggancia tra balconata e tallone.
       const s = wt.plane === 'int' ? -1 : 1

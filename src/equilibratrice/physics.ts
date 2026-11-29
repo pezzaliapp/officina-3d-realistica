@@ -20,8 +20,8 @@ export const abs = (a: C) => Math.hypot(a.re, a.im)
 export const arg = (a: C) => Math.atan2(a.im, a.re)
 export const polar = (m: number, a: number): C => cx(m * Math.cos(a), m * Math.sin(a))
 
-import { WheelSpec, WHEELS, wheelGeometry } from '../core/wheel'
-export { WHEELS, wheelGeometry }
+import { WheelSpec, WHEELS, wheelGeometry, rimInnerRadius } from '../core/wheel'
+export { WHEELS, wheelGeometry, rimInnerRadius }
 export type { WheelSpec }
 
 /** Posizioni lungo l'albero (m, x = 0 sul fianco del mobile). */
@@ -80,21 +80,47 @@ export class Balancer {
     this.weights = []
   }
 
+  /**
+   * Programma di equilibratura: pesi a molla sulle due balconate (cerchi in acciaio) oppure
+   * pesi adesivi su due piani dentro il canale (cerchi in lega).
+   */
+  programma: 'molla' | 'adesivi' = 'molla'
+
+  /**
+   * I due piani di correzione: quota lungo l'albero, raggio a cui lavora il peso e raggio della
+   * superficie su cui appoggia. Per i pesi adesivi il piano esterno sta dietro le razze.
+   */
+  get piani(): Record<'int' | 'est', { x: number; r: number; sup: number }> {
+    if (this.programma === 'molla') {
+      const sup = this.geo.rimR + 0.004
+      return { int: { x: this.xInner, r: this.rWeight, sup }, est: { x: this.xOuter, r: this.rWeight, sup } }
+    }
+    const c = this.xInner + this.geo.width / 2, h = this.geo.width / 2
+    const piano = (xl: number) => { const sup = rimInnerRadius(this.spec, xl); return { x: c + xl, r: sup - 0.002, sup } }
+    return { int: piano(-h + 0.034), est: piano(this.spec.et - 0.022) }
+  }
+
   /** Squilibrio totale per piano, compresi i pesi applicati. */
   total(plane: 'int' | 'est') {
     let u = this.base[plane]
-    for (const w of this.weights) if (w.plane === plane) u = add(u, polar((w.grams / 1000) * this.rWeight, w.angle))
+    const r = this.piani[plane].r
+    for (const w of this.weights) if (w.plane === plane) u = add(u, polar((w.grams / 1000) * r, w.angle))
     return u
   }
 
   /** Forze trasmesse ai due sensori (fasori nel sistema ruota), N. */
   sensorForces(omega = this.omega) {
     const w2 = omega * omega
-    const ui = this.total('int'), uo = this.total('est')
     const { sensorA: xa, sensorB: xb } = LAYOUT
     const L = xb - xa
-    const fb = scale(add(scale(ui, this.xInner - xa), scale(uo, this.xOuter - xa)), w2 / L)
-    const fa = sub(scale(add(ui, uo), w2), fb)
+    // lo squilibrio della ruota sta sulle balconate; i pesi applicati stanno sui loro piani
+    const P = this.piani
+    const masse: { u: C; x: number }[] = [{ u: this.base.int, x: this.xInner }, { u: this.base.est, x: this.xOuter }]
+    for (const w of this.weights) masse.push({ u: polar((w.grams / 1000) * P[w.plane].r, w.angle), x: P[w.plane].x })
+    let S = cx(), M = cx()
+    for (const m of masse) { S = add(S, m.u); M = add(M, scale(m.u, m.x - xa)) }
+    const fb = scale(M, w2 / L)
+    const fa = sub(scale(S, w2), fb)
     return { fa, fb }
   }
 
@@ -163,12 +189,13 @@ export function solve(b: Balancer, fa: C, fb: C, omega: number): Result {
   const { sensorA: xa, sensorB: xb } = LAYOUT
   const S = scale(add(fa, fb), 1 / w2)
   const M = scale(add(scale(fa, xa), scale(fb, xb)), 1 / w2)
-  const uo = scale(sub(M, scale(S, b.xInner)), 1 / (b.xOuter - b.xInner))
+  const P = b.piani
+  const uo = scale(sub(M, scale(S, P.int.x)), 1 / (P.est.x - P.int.x))
   const ui = sub(S, uo)
-  const corr = (u: C) => {
-    const grams = (abs(u) / b.rWeight) * 1000
+  const corr = (u: C, rp: number) => {
+    const grams = (abs(u) / rp) * 1000
     const r = Math.round(grams / MACHINE.roundTo) * MACHINE.roundTo
     return { grams, angle: arg(u) + Math.PI, shown: grams < MACHINE.threshold ? 0 : Math.max(r, MACHINE.roundTo) }
   }
-  return { int: corr(ui), est: corr(uo), staticG: (abs(S) / b.rWeight) * 1000, fa: abs(fa), fb: abs(fb) }
+  return { int: corr(ui, P.int.r), est: corr(uo, P.est.r), staticG: (abs(S) / b.rWeight) * 1000, fa: abs(fa), fb: abs(fb) }
 }

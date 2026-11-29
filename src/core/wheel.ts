@@ -85,14 +85,33 @@ export function wheelMeshes(spec: WheelSpec) {
   return { rim, tire }
 }
 
-/** Sezione del cerchio nel piano (r, x): canale a spessore costante, simmetrico sulle due balconate. */
-export function rimSection(spec: WheelSpec): RX[] {
+/** Spessore della lamiera del canale, m. */
+export const RIM_T = 0.0045
+
+/** Profilo del canale dal lato del pneumatico, nel piano (r, x), dalla balconata interna (−x) a quella esterna. */
+export function rimProfile(spec: WheelSpec): RX[] {
   const { rimR: R, width: w } = wheelGeometry(spec)
   const h = w / 2
   const fl: RX[] = [[R + 0.016, -h - 0.009], [R + 0.019, -h - 0.004], [R + 0.015, -h + 0.001], [R + 0.004, -h + 0.003], [R, -h + 0.01]]
   const mid: RX[] = [[R, -h + 0.18 * w], [R - 0.024, -h + 0.26 * w], [R - 0.024, -h + 0.55 * w], [R, -h + 0.65 * w]]
   const mir = fl.map(([r, x]) => [r, -x] as RX).reverse()
-  return shell([...fl, ...mid, ...mir], 0.0045)
+  return [...fl, ...mid, ...mir]
+}
+
+/** Sezione del cerchio nel piano (r, x): canale a spessore costante, simmetrico sulle due balconate. */
+export function rimSection(spec: WheelSpec): RX[] {
+  return shell(rimProfile(spec), RIM_T)
+}
+
+/** Raggio della superficie interna del canale (quella che si vede da dentro la ruota) alla quota x, m. */
+export function rimInnerRadius(spec: WheelSpec, x: number) {
+  const P = rimProfile(spec).slice(4, -4) // senza i bordi delle balconate, che tornano indietro
+  if (x <= P[0][1]) return P[0][0] - RIM_T
+  for (let i = 0; i < P.length - 1; i++) {
+    const [r0, x0] = P[i], [r1, x1] = P[i + 1]
+    if (x <= x1) return r0 + ((r1 - r0) * (x - x0)) / (x1 - x0 || 1) - RIM_T
+  }
+  return P[P.length - 1][0] - RIM_T
 }
 
 /**

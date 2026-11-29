@@ -8,7 +8,7 @@ import { BalancerModel, AXIS_Y } from './model'
 import { ConsoleDisplay } from './display'
 import { Controller } from './controller'
 import { PARTS } from './parts'
-import { WHEELS, LAYOUT, MACHINE, wheelGeometry, abs, arg } from './physics'
+import { WHEELS, LAYOUT, MACHINE, wheelGeometry, abs, arg, rimInnerRadius } from './physics'
 
 /** Tolleranza del controllo di compenetrazione, m. */
 const CLASH_TOL = 0.002
@@ -28,7 +28,16 @@ const PANE = `
     <label class="campo">Ruota <select data-id="ruota"></select></label>
     <button data-id="nuova">Nuova ruota</button>
   </div>
-  <div class="riga"><button data-id="tasta">Rileva con il tastatore</button></div>
+  <label class="campo larga">Cerchio montato <select data-id="cerchio">
+    <option value="acciaio">Acciaio · pesi a molla sulle balconate</option>
+    <option value="lega">Lega · pesi adesivi dentro il canale</option>
+  </select></label>
+  <div class="riga">
+    <button data-id="tasta">Rileva con il tastatore</button>
+    <button data-id="laser">Rilievo laser<br><small>prototipo in studio</small></button>
+  </div>
+  <canvas data-id="profilo" width="560" height="190" style="width:100%;border:1px solid var(--linea);border-radius:var(--r);background:#0a0d11" hidden></canvas>
+  <p data-id="nota-laser" class="legenda" hidden>Simulazione di un prototipo in studio: lama laser e telecamera per il profilo, due sensori induttivi per il materiale. Dal lato macchina si leggono distanza, diametro e i due piani; la larghezza completa richiede un secondo rilievo dal lato esterno. Non è la funzione di una macchina esistente: la precisione va dimostrata al banco (vedi docs/prototipo-rilievo-laser.md). ${IND}</p>
   <div class="riga"><button data-id="carter">Alza / abbassa carter</button></div>
   <canvas data-id="scope" class="scope" aria-label="Segnali dei sensori A e B"></canvas>
   <p class="legenda"><i class="a"></i> sensore A <i class="b"></i> sensore B · forza orizzontale (N)</p>`
@@ -70,7 +79,46 @@ export function createBalancer(section: Section): Balancer {
   const xInnerOf = (s = spec) => LAYOUT.flangeFace - s.et - wheelGeometry(s).width / 2
   ctrl.b.setWheel(spec, xInnerOf())
   model.buildWheel(spec)
-  ctrl.onWeights = () => model.setWeights(ctrl.b.weights, spec)
+  /** Piani dei pesi adesivi riferiti al centro del cerchio, per disegnarli; undefined con i pesi a molla. */
+  const adesivi = () => {
+    if (ctrl.b.programma !== 'adesivi') return undefined
+    const P = ctrl.b.piani, c = xInnerOf() + wheelGeometry(spec).width / 2
+    return { int: { xl: P.int.x - c, sup: P.int.sup }, est: { xl: P.est.x - c, sup: P.est.sup } }
+  }
+  ctrl.onWeights = () => model.setWeights(ctrl.b.weights, spec, adesivi())
+  /** Profilo interno del cerchio visto dal fianco della macchina: quota lungo l'albero e raggio. */
+  const profilo = (): [number, number][] => {
+    const h = wheelGeometry(spec).width / 2, c = xInnerOf() + h, out: [number, number][] = []
+    for (let i = 0; i <= 28; i++) { const xl = -h + 0.002 + ((spec.et - 0.006 + h - 0.002) * i) / 28; out.push([c + xl, rimInnerRadius(spec, xl)]) }
+    return out
+  }
+  let laserAcceso = false
+  function disegnaProfilo() {
+    const cv = el.profilo as HTMLCanvasElement | undefined, L = ctrl.letto
+    if (!cv) return
+    cv.hidden = !L && ctrl.stato !== 'laser'
+    ;(el['nota-laser'] as HTMLElement).hidden = cv.hidden
+    if (cv.hidden) return
+    const g = cv.getContext('2d')!, P = profilo(), W = cv.width, H = cv.height
+    g.clearRect(0, 0, W, H)
+    const x0 = P[0][0] - 0.01, x1 = P[P.length - 1][0] + 0.02, r0 = Math.min(...P.map((q) => q[1])) - 0.012, r1 = Math.max(...P.map((q) => q[1])) + 0.008
+    const X = (x: number) => 20 + ((x - x0) / (x1 - x0)) * (W - 40), Y = (r: number) => 34 + ((r - r0) / (r1 - r0)) * (H - 96)
+    const n = Math.max(1, Math.floor((P.length - 1) * (L ? 1 : ctrl.laser)))
+    g.strokeStyle = '#ff4a36'; g.lineWidth = 3; g.beginPath()
+    P.slice(0, n + 1).forEach(([x, r], i) => (i ? g.lineTo(X(x), Y(r)) : g.moveTo(X(x), Y(r))))
+    g.stroke()
+    g.fillStyle = '#9aa3ad'; g.font = '13px system-ui, sans-serif'
+    g.fillText('profilo interno del cerchio (lato macchina → razze)', 20, 18)
+    if (!L) return
+    const piani = ctrl.b.piani
+    for (const [k, nome] of [['int', 'piano interno'], ['est', 'piano esterno']] as const) {
+      const x = X(piani[k].x)
+      g.strokeStyle = '#38c6f4'; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x, 26); g.lineTo(x, H - 54); g.stroke(); g.setLineDash([])
+      g.fillStyle = '#38c6f4'; g.textAlign = 'center'; g.fillText(nome, Math.min(W - 60, Math.max(60, x)), H - 40); g.textAlign = 'left'
+    }
+    g.fillStyle = '#f2f4f6'; g.font = '600 14px system-ui, sans-serif'
+    g.fillText(`Ø ${num(L.diametro / 0.0254, 0)}″ · larghezza ${num(L.larghezza / 0.0254, 1)}″ · ${L.lega ? 'lega' : 'acciaio'} (rapporto induttivo ${num(L.rapporto, 2)})`, 20, H - 14)
+  }
 
   let el: Record<string, HTMLElement> = {}
   let beltLen = 1
@@ -98,7 +146,8 @@ export function createBalancer(section: Section): Balancer {
     const next = WHEELS.find((w) => w.id === id)!
     if (!ctrl.setWheel(next, xInnerOf(next))) return false
     spec = next
-    model.buildWheel(spec)
+    ctrl.letto = null
+    model.buildWheel(spec, ctrl.lega)
     changed = true
     return true
   }
@@ -121,7 +170,9 @@ export function createBalancer(section: Section): Balancer {
       const mano = ctrl.mano
       model.pesoMano.visible = ctrl.inMano
       if (mano) {
-        const cerchio = V(cx + (mano.piano === 'int' ? -1 : 1) * (h + 0.016), AXIS_Y + geo.rimR + 0.035, 0.03)
+        const pa = ctrl.b.piani[mano.piano]
+        // pesi a molla: sul bordo della balconata; adesivi: dentro il canale, entrando dal lato della macchina
+        const cerchio = ctrl.b.programma === 'adesivi' ? V(pa.x - 0.03, AXIS_Y + pa.sup - 0.045, 0.03) : V(cx + (mano.piano === 'int' ? -1 : 1) * (h + 0.016), AXIS_Y + geo.rimR + 0.035, 0.03)
         const gomma = V(cx - 0.03, AXIS_Y + geo.tireR * 0.78, geo.tireR * 0.64)
         // un gesto alla volta: tasto di posizione con la sinistra, poi il peso dalla vaschetta al cerchio con la destra
         if (mano.fase === 'tasto') sx = model.tasto.getWorldPosition(V(0, 0, 0))
@@ -144,7 +195,7 @@ export function createBalancer(section: Section): Balancer {
     get busy() { return ctrl.busy },
     // mentre il tastatore lavora la vista si avvicina e la ruota diventa trasparente: altrimenti resterebbe nascosto
     cameraView() {
-      return ctrl.stato === 'rilievo' ? { target: [xInnerOf() - 0.05, AXIS_Y - 0.1, 0], halfWidth: 0.44, dir: [0.25, 0.15, 1] } : null
+      return ctrl.stato === 'rilievo' || ctrl.stato === 'laser' ? { target: [xInnerOf() - 0.05, AXIS_Y - 0.1, 0], halfWidth: 0.44, dir: [0.25, 0.15, 1] } : null
     },
 
     test: {
@@ -178,6 +229,18 @@ export function createBalancer(section: Section): Balancer {
       el.pesi.addEventListener('click', () => ctrl.applyWeights())
       el.nuova.addEventListener('click', () => ctrl.newWheel())
       el.tasta.addEventListener('click', () => ctrl.rileva())
+      const cer = el.cerchio as HTMLSelectElement
+      cer.value = ctrl.lega ? 'lega' : 'acciaio'
+      cer.addEventListener('change', () => {
+        const lega = cer.value === 'lega'
+        if (!ctrl.setCerchio(lega)) { cer.value = ctrl.lega ? 'lega' : 'acciaio'; return }
+        ctrl.lega = lega
+        ctrl.letto = null
+        model.buildWheel(spec, lega)
+        changed = true
+      })
+      el.laser.addEventListener('click', () => ctrl.scansione())
+      disegnaProfilo()
       el.carter.addEventListener('click', () => ctrl.toggleGuard())
       requestAnimationFrame(() => drawScope(el.scope as HTMLCanvasElement, ctrl.scopeA, ctrl.scopeB, ctrl.scopeHead))
     },
@@ -188,7 +251,10 @@ export function createBalancer(section: Section): Balancer {
       model.rotor.rotation.x = b.angle
       model.guard.rotation.x = ctrl.guard
       model.calSlide.position.x = ctrl.cal
-      if (model.trasparenza(ctrl.stato === 'rilievo')) moving = true
+      if (model.trasparenza(ctrl.stato === 'rilievo' || ctrl.stato === 'laser')) moving = true
+      if (ctrl.stato === 'rilievo') model.tastatore(ctrl.calR)
+      if (ctrl.stato === 'laser') { model.laser(profilo(), ctrl.laser); laserAcceso = true; disegnaProfilo() }
+      else if (laserAcceso) { model.laser(null); laserAcceso = false; moving = true; disegnaProfilo() }
 
       // cinghia: la trama scorre alla velocità periferica della puleggia
       model.beltMap.offset.x -= ((b.omega * 0.078 * dt) / beltLen) * model.beltMap.repeat.x
@@ -242,6 +308,8 @@ export function createBalancer(section: Section): Balancer {
         ;(el.pesi as HTMLButtonElement).disabled = ctrl.stato !== 'risultato' || !ctrl.result || (ctrl.result.int.shown === 0 && ctrl.result.est.shown === 0)
         ;(el.nuova as HTMLButtonElement).disabled = ctrl.busy
         ;(el.tasta as HTMLButtonElement).disabled = ctrl.busy
+        ;(el.laser as HTMLButtonElement).disabled = ctrl.busy
+        ;(el.cerchio as HTMLSelectElement).disabled = ctrl.busy
         ;(el.ruota as HTMLSelectElement).disabled = ctrl.busy
       }
       return { status: ds.status, detail: `${Math.round(ds.rpm)} giri/min` }
@@ -262,7 +330,9 @@ export function createBalancer(section: Section): Balancer {
         ['Energia cinetica', `${num(0.5 * b.inertia * b.omega ** 2, 0)} J`],
         ['Distanza a', `${num(b.xInner * 1000, 0)} mm`],
         ['Larghezza b', `${num(b.geo.width * 1000, 0)} mm`],
-        ['Raggio dei pesi', `${num(b.rWeight * 1000, 0)} mm`],
+        ['Programma', b.programma === 'adesivi' ? 'pesi adesivi (cerchio in lega)' : 'pesi a molla (cerchio in acciaio)'],
+        ['Piano interno: distanza / raggio', `${num(b.piani.int.x * 1000, 0)} / ${num(b.piani.int.r * 1000, 0)} mm`],
+        ['Piano esterno: distanza / raggio', `${num(b.piani.est.x * 1000, 0)} / ${num(b.piani.est.r * 1000, 0)} mm`],
         ['Compenetrazioni con la ruota', `${clashes.length}`],
       ]
       if (r && v) {

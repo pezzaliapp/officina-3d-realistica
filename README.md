@@ -202,3 +202,9 @@ Ogni macchina ha in fondo alla prima scheda una parte didattica uguale per tutte
 
 L'operatore non è in scena all'avvio: si mostra dalla scheda Vista con «Mostra l'operatore al posto di lavoro». Nell'assetto ruote la sezione è spenta, perché l'avantreno è già a vista senza carrozzeria.
 
+## Equilibratrice: acciaio, lega e prototipo di rilievo laser
+
+- **Cerchio montato**: acciaio (pesi a molla sulle balconate, un punto di rilievo) o lega (pesi adesivi dentro il canale, due punti di rilievo, uno per piano). Il calcolo dei pesi usa i piani e i raggi del programma scelto.
+- **Tastatore**: con «Rileva con il tastatore» la ruota diventa trasparente e si vede l'asta toccare il cerchio.
+- **Rilievo laser · prototipo in studio**: simulazione di un rilievo senza contatto con lama laser e telecamera, più il riconoscimento del materiale. Non è la funzione di una macchina esistente. Fascicolo tecnico in `docs/prototipo-rilievo-laser.md`, programma di calcolo con prova senza hardware in `tools/prototipo/profilo_laser.py`.
+
